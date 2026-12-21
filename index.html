@@ -1,0 +1,3605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>Sprite Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script src="assets/three.min.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root{
+    --ink:#1d2733; --muted:#7c8a99; --line:#e4eaf0; --panel:#ffffff;
+    --accent:#0e9f8a; --accent-soft:#e2f5f1; --amber:#f2a81d;
+    --radius:18px;
+    --shadow:0 10px 34px rgba(29,49,72,.09), 0 2px 8px rgba(29,49,72,.05);
+  }
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Outfit",system-ui,sans-serif; color:var(--ink);
+    background:linear-gradient(180deg,#f4f8fa 0%,#edf3f6 100%);
+    min-height:100dvh;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;min-height:36px}
+  .wrap{max-width:1180px;margin:0 auto;padding:16px 18px 22px}
+
+  /* ---------- top bar ---------- */
+  .topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+  .brand .mark{width:34px;height:34px;border-radius:10px;background:var(--ink);display:grid;place-items:center;flex:none}
+  .brand h1{font-size:19px;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1}
+  .brand small{display:block;font-size:11.5px;font-weight:500;color:var(--muted);margin-top:3px;letter-spacing:.01em}
+  .seg{display:flex;background:#e7edf2;border-radius:999px;padding:3px;gap:2px}
+  .seg button{padding:6px 16px;border-radius:999px;font-weight:700;font-size:14px;color:var(--muted);transition:all .18s}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(29,49,72,.14)}
+  .btn{display:inline-flex;align-items:center;gap:7px;padding:8px 15px;border-radius:999px;
+    background:var(--panel);border:1px solid var(--line);font-weight:600;font-size:13.5px;
+    box-shadow:0 1px 4px rgba(29,49,72,.05);transition:all .15s}
+  .btn:hover{border-color:#c9d6e0;transform:translateY(-1px)}
+  .btn:active{transform:translateY(0)}
+  .btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .btn svg{flex:none}
+
+  /* ---------- layout ---------- */
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 396px;gap:16px;align-items:start}
+  .stage-col{min-width:0;position:sticky;top:16px}
+  /* Sims-style creation panel: one tab bar, one tab at a time.
+     Desktop: panel sticks beside the stage and its content
+     scrolls internally. Mobile: stage sticks, tab bar sticks
+     under it, tab content scrolls with the page. */
+  .panel{padding:0;overflow:hidden;display:flex;flex-direction:column;
+    position:sticky;top:16px;max-height:calc(100dvh - 32px)}
+  .part-tabs{display:flex;gap:2px;padding:8px 8px 0;background:#f4f8fa;
+    border-bottom:1px solid var(--line)}
+  .part-tabs button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;
+    align-items:center;gap:3px;padding:8px 0 7px;border-radius:13px 13px 0 0;
+    font-size:10.5px;font-weight:700;letter-spacing:-.02em;color:var(--muted);white-space:nowrap;
+    transition:all .15s;border-bottom:3px solid transparent}
+  .part-tabs button svg{width:21px;height:21px}
+  .part-tabs button:hover{color:var(--ink)}
+  .part-tabs button.on{background:var(--panel);color:var(--ink);
+    border-bottom-color:var(--accent);box-shadow:0 -4px 14px rgba(29,49,72,.06)}
+  .part-tabs button.on svg{color:var(--accent)}
+  .swipe-hint{display:none}
+  .tab-scroll{overflow-y:auto;padding:16px 16px 10px;touch-action:pan-y;
+    overscroll-behavior:contain}
+  #tabContent{will-change:transform}
+  .tab-section{display:none}
+  .tab-section.on{display:block}
+  .tab-section>h2.gear:first-child{border-top:none;margin-top:4px;padding-top:0}
+  .tab-actions{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .tab-actions .btn{flex:1 1 42%;justify-content:center;min-height:42px;
+    padding:9px 10px}
+  .btn.clear{color:#b3261e;border-color:#efc7c3}
+  .btn.clear:hover{border-color:#e2a49f}
+  .btn.scratch{background:#fdecea;color:#b3261e;border-color:#efc7c3;
+    font-weight:700}
+  .btn.scratch:hover{border-color:#e2a49f}
+  .btn.scratch.confirming{background:#b3261e;color:#fff;border-color:#b3261e}
+  .btn:disabled{opacity:.45;cursor:default;transform:none}
+  .btn:disabled:hover{border-color:var(--line);transform:none}
+  .btn.clear:disabled:hover,.btn.scratch:disabled:hover{border-color:#efc7c3}
+  .export-actions{display:flex;flex-direction:column;gap:8px;margin:4px 0 12px}
+  .export-actions .btn{justify-content:center;padding:12px 15px;font-size:14px;border-radius:14px}
+  .reset-view{position:absolute;top:12px;right:12px;width:38px;height:38px;
+    border-radius:50%;background:rgba(255,255,255,.82);border:1px solid var(--line);
+    display:grid;place-items:center;color:var(--muted);backdrop-filter:blur(4px);
+    transition:all .15s;z-index:3}
+  .reset-view:hover{color:var(--ink);border-color:#c9d6e0}
+  @media (prefers-reduced-motion:reduce){
+    .part-tabs button,.btn,.chip,.anim-btn{transition:none}
+  }
+  .stage-card{background:var(--panel);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);overflow:hidden}
+  .stage{
+    position:relative;aspect-ratio:1/.92;max-height:640px;width:100%;
+    background:
+      radial-gradient(ellipse 62% 34% at 50% 84%, rgba(14,159,138,.10), transparent 70%),
+      linear-gradient(180deg,#fdfefe 0%,#f2f7f9 78%,#e9f1f4 100%);
+  }
+  .stage::before{ /* faint checker hint, sprite-tool style */
+    content:"";position:absolute;inset:0;opacity:.35;
+    background-image:linear-gradient(45deg,#eef3f6 25%,transparent 25%,transparent 75%,#eef3f6 75%),
+                     linear-gradient(45deg,#eef3f6 25%,transparent 25%,transparent 75%,#eef3f6 75%);
+    background-size:28px 28px;background-position:0 0,14px 14px;
+    -webkit-mask-image:radial-gradient(ellipse 78% 72% at 50% 46%,#000 30%,transparent 78%);
+            mask-image:radial-gradient(ellipse 78% 72% at 50% 46%,#000 30%,transparent 78%);
+  }
+  .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  #gl,#px{display:none}
+  .stage.three #gl{display:block}
+  .stage.sprite #gl{display:block}
+  .stage.sprite #px{display:none}
+  .stage.sprite.post #gl{visibility:hidden}
+  .stage.sprite.post #px{display:block}
+  .stage.sprite.pixel #px{image-rendering:pixelated}
+  .stage.three{cursor:grab;touch-action:none}
+  .stage.three:active{cursor:grabbing}
+  .loading{position:absolute;inset:0;display:none;place-items:center;text-align:center;
+    color:var(--muted);font-weight:600;font-size:14px;padding:24px;pointer-events:none}
+  .loading.show{display:grid}
+  .mode-tag{position:absolute;top:14px;left:16px;font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:700;
+    letter-spacing:.14em;color:var(--muted);background:rgba(255,255,255,.75);border:1px solid var(--line);
+    padding:5px 10px;border-radius:999px;backdrop-filter:blur(4px);
+    max-width:calc(100% - 72px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mode-tag b{color:var(--accent)}
+  .gl-fail{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--muted);font-weight:500}
+  .caption{padding:11px 18px 13px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);line-height:1.45}
+  .caption b{color:var(--ink);font-weight:700}
+
+  /* ---------- direction bar (sprite mode) ---------- */
+  .dir-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 14px;
+    padding:12px;background:#f7fafb;border:1px solid var(--line);border-radius:16px}
+  .dir-bar[hidden]{display:none}
+  .compass{display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px);gap:4px;flex:none}
+  .compass button{border-radius:12px;border:1.5px solid var(--line);background:#fbfcfd;
+    font-size:17px;font-weight:700;color:var(--muted);display:grid;place-items:center;
+    transition:all .15s;padding:0;min-height:42px}
+  .compass button:hover{border-color:#c9d6e0;color:var(--ink)}
+  .compass button.on{background:var(--accent);border-color:var(--accent);color:#fff;
+    box-shadow:0 4px 12px rgba(14,159,138,.35)}
+  .compass button.off{opacity:.22;pointer-events:none}
+  .compass .hub{display:grid;place-items:center;color:var(--accent)}
+  .compass .hub svg{transition:transform .35s cubic-bezier(.34,1.4,.64,1)}
+  .dir-meta{flex:1;min-width:150px}
+  .dir-title{font-size:15px;font-weight:800;letter-spacing:-.01em}
+  .dir-title span{color:var(--accent)}
+  .dir-meta p{margin:4px 0 10px;font-size:12.5px;line-height:1.45;color:var(--muted)}
+  .seg.small{display:inline-flex}
+  .seg.small button{padding:5px 13px;font-size:13px}
+
+  /* ---------- animation row ---------- */
+  .anim-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .anim-btn{flex:1 1 0;min-width:76px;padding:11px 6px 9px;border-radius:15px;background:var(--panel);
+    border:1.5px solid var(--line);font-weight:700;font-size:14px;color:var(--muted);
+    display:flex;flex-direction:column;align-items:center;gap:3px;transition:all .15s;box-shadow:0 1px 4px rgba(29,49,72,.04)}
+  .anim-btn svg{opacity:.55;transition:opacity .15s}
+  .anim-btn:hover{border-color:#c9d6e0;color:var(--ink)}
+  .anim-btn.on{background:var(--accent-soft);border-color:var(--accent);color:#06705f}
+  .anim-btn.on svg{opacity:1}
+  .transport{display:flex;align-items:center;gap:8px;margin-top:10px;padding:0 2px}
+  .play-btn{width:40px;height:40px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;flex:none;transition:transform .15s}
+  .play-btn:hover{transform:scale(1.06)}
+  .transport label{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em}
+  .transport input[type=range]{flex:1;accent-color:var(--accent);height:36px;margin:0}
+  .speed-val{font-family:"JetBrains Mono",monospace;font-size:12px;font-weight:700;color:var(--ink);min-width:38px;text-align:right}
+
+  /* ---------- slots panel ---------- */
+  .slots{background:var(--panel);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);padding:16px 16px 8px}
+  .slots h2{font-size:11px;font-weight:800;letter-spacing:.16em;color:var(--muted);margin:4px 0 10px;text-transform:uppercase}
+  .slots h2.gear{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+  .slot{margin-bottom:13px}
+  .slot-name{font-size:13px;font-weight:700;margin-bottom:6px;display:flex;justify-content:space-between;align-items:baseline}
+  .slot-name span{font-size:11.5px;font-weight:600;color:var(--accent)}
+  .chips{display:flex;flex-wrap:wrap;gap:5px}
+  .chip{padding:6px 11px;border-radius:999px;border:1.5px solid var(--line);font-size:12.5px;font-weight:600;
+    color:var(--muted);background:#fbfcfd;transition:all .13s;min-height:34px}
+  .chip:hover{border-color:#c9d6e0;color:var(--ink)}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .swatch{width:34px;height:34px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--line);padding:0;transition:all .13s}
+  .swatch:hover{transform:scale(1.1)}
+  .swatch.on{box-shadow:0 0 0 2.5px var(--accent);transform:scale(1.08)}
+  .skel-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
+  .skel-btn{text-align:left;padding:8px 10px;border-radius:13px;border:1.5px solid var(--line);
+    background:#fbfcfd;transition:all .13s;line-height:1.25}
+  .skel-btn b{display:block;font-size:13px;font-weight:700;color:var(--ink)}
+  .skel-btn span{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:1px}
+  .skel-btn:hover{border-color:#c9d6e0}
+  .skel-btn.on{background:var(--accent-soft);border-color:var(--accent)}
+  .skel-btn.on b{color:#06705f}
+
+  .stage.sprite::after{content:"";position:absolute;left:50%;bottom:2.6%;width:48%;height:5.5%;
+    transform:translateX(-50%);pointer-events:none;
+    background:radial-gradient(ellipse at center, rgba(29,49,72,.22), rgba(29,49,72,0) 68%)}
+  /* creator preset / export rows */
+  .outfit-row{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
+  .wardrobe-actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 12px}
+  .base-group{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--muted);
+    text-transform:uppercase;margin:10px 0 5px}
+  .base-group:first-of-type{margin-top:0}
+  .base-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  .base-grid .chip{text-align:center}
+  .creator-note{font-size:12.5px;line-height:1.5;color:var(--muted);margin:2px 0 12px}
+  .rps-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:6px}
+  .rps-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 4px;
+    border-radius:12px;border:1.5px solid var(--line);background:#fbfcfd;font-size:12.5px;
+    font-weight:700;color:var(--ink);min-height:38px;transition:all .13s}
+  .rps-btn:hover{border-color:#c9d6e0}
+  .rps-btn.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .rps-dot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.18)}
+  .creator-note b{color:var(--ink)}
+  .morph-row{display:flex;align-items:center;gap:8px;margin:2px 0 12px}
+  .morph-row label{font-size:13px;font-weight:700}
+  .morph-row input[type=range]{flex:1;accent-color:var(--accent);height:36px;margin:0;min-width:0}
+  .morph-row .speed-val{min-width:42px}
+  .size-row{margin:2px 0 4px}
+  .size-row label{min-width:52px}
+  .size-row.master label{font-size:14px}
+  .size-row.master{margin-bottom:2px}
+  .size-ends{display:flex;justify-content:space-between;font-size:11px;
+    font-weight:600;color:var(--muted);margin:-4px 60px 8px 60px}
+  .wardrobe-actions .btn{padding:7px 12px;font-size:12.5px}
+  /* ---------- creator animation library ---------- */
+  .anim-lib{margin-top:12px;background:#f7fafb;border:1px solid var(--line);
+    border-radius:16px;padding:12px}
+  .anim-lib[hidden]{display:none}
+  .anim-lib-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .anim-lib-head .cur{font-weight:800;font-size:14px}
+  .anim-lib-head .cur span{color:var(--accent)}
+  .anim-lib-head .count{font-size:12px;color:var(--muted);font-weight:600}
+  .anim-lib-head .btn{margin-left:auto;padding:6px 13px;font-size:12.5px}
+  .anim-lib-body{margin-top:11px}
+  .anim-lib-body[hidden]{display:none}
+  .anim-search{width:100%;padding:9px 13px;border:1.5px solid var(--line);border-radius:999px;
+    font-family:inherit;font-size:13.5px;font-weight:600;color:var(--ink);background:#fbfcfd;outline:none}
+  .anim-search:focus{border-color:var(--accent)}
+  .anim-groups{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}
+  .anim-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:5px;
+    max-height:264px;overflow-y:auto;padding-right:2px}
+  .anim-clip{display:flex;justify-content:space-between;align-items:baseline;gap:6px;
+    padding:7px 10px;border-radius:11px;border:1.5px solid var(--line);background:#fbfcfd;
+    font-size:12.5px;font-weight:600;color:var(--muted);text-align:left;transition:all .13s}
+  .anim-clip:hover{border-color:#c9d6e0;color:var(--ink)}
+  .anim-clip.on{background:var(--accent-soft);border-color:var(--accent);color:#06705f}
+  .anim-clip small{font-family:"JetBrains Mono",monospace;font-size:10.5px;font-weight:700;opacity:.75}
+  .anim-none{grid-column:1/-1;color:var(--muted);font-size:13px;font-weight:600;padding:8px 2px}
+  @media (max-width:820px){
+    :root{--stage-h:min(94vw,40svh)}
+    .wrap{padding:10px 10px 30px}
+    .topbar{gap:8px;margin-bottom:10px}
+    .brand h1{font-size:16px}
+    .brand small{display:none}
+    .seg button{padding:6px 13px;font-size:13.5px}
+    .topbar .btn{padding:7px 11px;font-size:12.5px}
+    #randomBtn{margin-left:auto}
+    .layout{display:flex;flex-direction:column;gap:0}
+    /* Sticky model stage: the character stays on screen while
+       the active tab scrolls beneath it. */
+    .stage-col{order:1;flex:none;width:100%;position:sticky;
+      top:max(8px,env(safe-area-inset-top,0px));z-index:40}
+    .stage-card{box-shadow:0 14px 34px rgba(29,49,72,.16),0 3px 10px rgba(29,49,72,.10)}
+    .stage{aspect-ratio:auto;height:var(--stage-h);max-height:none}
+    .stage-card .caption{display:none}
+    .panel{order:2;flex:none;width:100%;margin-top:10px;position:static;
+      max-height:none;overflow:visible}
+    /* Tab bar sticks directly under the stage, so tabs (and the
+       swipe target) are always in thumb reach. */
+    .part-tabs{position:sticky;z-index:39;border-radius:24px 24px 0 0;
+      top:calc(max(8px,env(safe-area-inset-top,0px)) + var(--stage-h) + 10px);
+      padding:6px 6px 0;box-shadow:0 10px 22px rgba(29,49,72,.10)}
+    .part-tabs button{font-size:clamp(9px,2.45vw,10px);padding:7px 0 6px;gap:2px}
+    .part-tabs button svg{width:20px;height:20px}
+    .swipe-hint{display:block;text-align:center;font-size:11px;font-weight:600;
+      color:var(--muted);padding:6px 0 0}
+    .tab-scroll{overflow:visible;padding:12px 14px 8px}
+    .anim-btn{min-width:0;flex:1 1 28%}
+    .skel-grid{grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:12px}
+    .skel-btn{padding:8px 2px;text-align:center;border-radius:11px}
+    .skel-btn b{font-size:11.5px}
+    .skel-btn span{display:none}
+    .slot-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+    .anim-list{max-height:320px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="6.5" r="3.4" fill="#fff"/><path d="M12 11v5M7.5 13.5 12 11l4.5 2.5M9 21l3-5 3 5" stroke="#2dd4bf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <h1>Sprite Generator<small>Character Creator · 3D + sprite export</small></h1>
+    </div>
+    <div class="seg" role="tablist" aria-label="Render mode">
+      <button id="modeCreator" class="on">Create</button>
+      <button id="modeSprite">Sprite</button>
+    </div>
+    <button class="btn" id="randomBtn" title="Random character">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4.5"/><circle cx="8.2" cy="8.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="15.8" cy="15.8" r="1.5" fill="currentColor" stroke="none"/><circle cx="15.8" cy="8.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="8.2" cy="15.8" r="1.5" fill="currentColor" stroke="none"/></svg>
+      Random
+    </button>
+    <button class="btn primary" id="exportBtn">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0 4.5-4.5M12 15 7.5 10.5M4 20h16"/></svg>
+      Export PNG
+    </button>
+  </div>
+
+  <div class="layout" id="layout" data-mode="creator" data-tab="character">
+    <div class="stage-col">
+      <div class="stage-card">
+        <div class="stage three" id="stage">
+          <canvas id="gl" width="720" height="660"></canvas>
+          <canvas id="px" width="192" height="176"></canvas>
+          <div class="mode-tag" id="modeTag"><b>CREATE</b></div>
+          <button class="reset-view" id="resetViewBtn" title="Reset camera" aria-label="Reset camera">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5"/></svg>
+          </button>
+          <div class="loading" id="glLoading">Loading character…</div>
+          <div class="gl-fail" id="glFail">3D model didn't load.<br>Check your connection and tap Create again.</div>
+        </div>
+        <div class="caption" id="caption"></div>
+      </div>
+    </div>
+
+    <aside class="slots panel" id="tabPanel">
+      <nav class="part-tabs" id="partTabs" role="tablist" aria-label="Creation tabs"></nav>
+      <div class="swipe-hint">Swipe left or right to switch tabs</div>
+      <div class="tab-scroll" id="tabScroll">
+        <div id="tabContent">
+          <section class="tab-section" data-tab="character" id="tab-character" role="tabpanel"></section>
+          <section class="tab-section" data-tab="body" id="tab-body" role="tabpanel"></section>
+          <section class="tab-section" data-tab="outfit" id="tab-outfit" role="tabpanel"></section>
+          <section class="tab-section" data-tab="props" id="tab-props" role="tabpanel"></section>
+          <section class="tab-section" data-tab="animation" id="tab-animation" role="tabpanel">
+            <h2>Animation</h2>
+            <div class="dir-bar" id="dirBar" hidden>
+              <div class="compass" id="compass" role="group" aria-label="Sprite direction"></div>
+              <div class="dir-meta">
+                <div class="dir-title">Direction&nbsp; <span id="dirName">E · East</span></div>
+                <p>Sheet exports this facing. All-directions is in Export.</p>
+                <div class="seg small" role="group" aria-label="Direction count">
+                  <button id="dir4">4-dir</button>
+                  <button id="dir8" class="on">8-dir</button>
+                </div>
+              </div>
+            </div>
+            <div class="anim-row" id="animRow"></div>
+            <div class="transport">
+              <button class="play-btn" id="playBtn" aria-label="Pause">
+                <svg id="playIcon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="4.5" width="4.6" height="15" rx="1.4"/><rect x="13.9" y="4.5" width="4.6" height="15" rx="1.4"/></svg>
+              </button>
+              <label for="speed">SPEED</label>
+              <input type="range" id="speed" min="0.25" max="2" step="0.05" value="1">
+              <div class="speed-val" id="speedVal">1.00×</div>
+            </div>
+            <div class="creator-note" id="animNote" style="margin-top:10px"></div>
+            <div class="anim-lib" id="animLib" hidden></div>
+          </section>
+          <section class="tab-section" data-tab="look" id="tab-look" role="tabpanel"></section>
+          <section class="tab-section" data-tab="export" id="tab-export" role="tabpanel"></section>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   Sprite Generator — a Sims-like character creation tool.
+   Creator characters (Quaternius) and the Robot share one
+   tabbed creation panel (Character / Body / Outfit / Props /
+   Animation / Look / Export, swipe to switch) and two views:
+   Create (3D design + orbit) and Sprite (orthographic camera,
+   2D filters, 4/8-direction facing). The character, tab and
+   animation carry across views.
+   ================================================================ */
+var SCHEMES = ["#ffffff", "#a8bf8a", "#e6c491", "#7d90b8", "#d98f8f", "#8fd0c2"];
+var state3d = { body:1, skel:0, scheme:0, filter:0, res:2, palette:0 }; /* body 1 = Creator Male */
+/* Sprite (2D) filters. 0 Clean / 1 Toon are the smooth looks that
+   may also appear in Create; 2..8 are post-processed 2D looks that
+   live only in the Sprite view (preview and exports alike).
+   toon: swap to cel materials before post. pixel: render at the
+   Pixel size resolution and upscale chunky (Cartoon renders at a
+   fixed higher resolution, smooth). */
+var FILTERS = [
+  { id:0, label:"Clean",       toon:false, pixel:false, post:false },
+  { id:1, label:"Toon",        toon:true,  pixel:false, post:false },
+  { id:2, label:"Pixel",       toon:false, pixel:true,  post:true },
+  { id:3, label:"Pixel Toon",  toon:true,  pixel:true,  post:true },
+  { id:4, label:"Ink",         toon:true,  pixel:true,  post:true },
+  { id:5, label:"Palette",     toon:true,  pixel:true,  post:true },
+  { id:6, label:"Dither",      toon:true,  pixel:true,  post:true },
+  { id:7, label:"Cartoon",     toon:true,  pixel:false, post:true },
+  { id:8, label:"Metal Slug",  toon:true,  pixel:true,  post:true }
+];
+var FILTER_NOTES = {
+  4:"Ink: dark outline traced around the silhouette and strong " +
+    "internal edges, over flat toon shading.",
+  5:"Palette lock: every pixel snaps to the nearest color in " +
+    "the chosen palette — NES, Game Boy greens, or the RPS " +
+    "faction colors.",
+  6:"Dither: ordered Bayer dithering breaks the shading bands " +
+    "into a retro checker pattern.",
+  7:"Cartoon: bold outline, flat cel bands and saturated " +
+    "colors at full sprite resolution.",
+  8:"Metal Slug style: chunky pixel clusters, dark outline, " +
+    "muted military palette and banded shading — an original " +
+    "approximation of that arcade look, drawn from your 3D " +
+    "character (no SNK art)."
+};
+var PALETTES = [
+  { id:0, label:"NES" }, { id:1, label:"Game Boy" },
+  { id:2, label:"Faction" }
+];
+/* Skeleton roster: humanoid presets reshape the Robot rig itself.
+   Each region is [width, length] cumulative scale vs standard. */
+var SKELETONS = [
+  { id:"standard", label:"Standard", desc:"Balanced", zoom:1,
+    head:[1,1], torso:[1,1], arm:[1,1], leg:[1,1], hips:[1,1], overall:1 },
+  { id:"heroic", label:"Heroic", desc:"Chunky", zoom:1.02,
+    head:[1.12,1.05], torso:[1.3,0.98], arm:[1.28,1], leg:[1.18,0.94], hips:[1.15,1], overall:1 },
+  { id:"chibi", label:"Chibi", desc:"Big head", zoom:0.82,
+    head:[1.85,1.7], torso:[1.18,0.8], arm:[1.05,0.7], leg:[1.12,0.66], hips:[1.12,1], overall:0.92 },
+  { id:"brute", label:"Brute", desc:"Huge arms", zoom:1.08,
+    head:[0.9,0.88], torso:[1.5,1.06], arm:[1.55,1.1], leg:[1.38,0.96], hips:[1.3,1], overall:1 },
+  { id:"slim", label:"Slim", desc:"Lean", zoom:1.05,
+    head:[0.94,1], torso:[0.76,1.06], arm:[0.7,1.1], leg:[0.74,1.12], hips:[0.8,1], overall:1 },
+  { id:"heavy", label:"Heavy", desc:"Sturdy", zoom:1.05,
+    head:[1.06,0.96], torso:[1.6,0.94], arm:[1.32,0.94], leg:[1.45,0.9], hips:[1.5,1], overall:1 },
+  { id:"lanky", label:"Lanky", desc:"Long limbs", zoom:1.18,
+    head:[0.88,1.06], torso:[0.84,1.2], arm:[0.78,1.32], leg:[0.8,1.24], hips:[0.85,1], overall:1 },
+  { id:"dwarf", label:"Dwarf", desc:"Stocky", zoom:0.82,
+    head:[1.22,1.12], torso:[1.28,0.9], arm:[1.22,0.84], leg:[1.24,0.7], hips:[1.25,1], overall:0.8 },
+  { id:"giant", label:"Giant", desc:"Towering", zoom:1.32,
+    head:[0.86,0.9], torso:[1.2,1.06], arm:[1.18,1.12], leg:[1.14,1.06], hips:[1.12,1], overall:1.24 },
+  { id:"kid", label:"Kid", desc:"Small", zoom:0.86,
+    head:[1.38,1.3], torso:[0.96,0.86], arm:[0.9,0.78], leg:[0.96,0.78], hips:[0.95,1], overall:0.84 }
+];
+function currentSkeleton(){ return SKELETONS[state3d.skel]; }
+/* Framing follows the active character in every mode: Creator
+   bodies carry their own zoom (small bodies fill the frame the
+   same way in Creator, Sprite and exports), the Robot uses
+   the skeleton preset's zoom. */
+function viewZoom(){
+  if (typeof BODIES !== "undefined" && isCreatorBody(state3d.body))
+    return BODIES[state3d.body].zoom || 1;
+  return currentSkeleton().zoom || 1;
+}
+function groundOffset(body){
+  var sk = (body && BODIES[body.idx].creator) ? SKELETONS[0] : currentSkeleton();
+  var k = (body && BODIES[body.idx].groundK) || 0.98;
+  return sk.overall * k * (sk.leg[1] - 1);
+}
+var RES = [96, 128, 160, 192];
+var anim = "Idle_Loop", mode = "creator", playing = true, speed = 1, time = 0;
+/* 2D filters live only in the Sprite view: Create renders the
+   smooth 3D character (Clean, or Toon shading), and every
+   post-processed filter (Pixel, Ink, Palette, Dither, Cartoon,
+   Metal Slug) applies only in Sprite (view and exports alike).
+   Every filter read/write goes through these helpers so no
+   preset or panel can leak a 2D look into the 3D view. */
+function sanitizeFilterForMode(m, f){
+  if (m === "sprite") return FILTERS[f] ? f : 3;
+  return (FILTERS[f] && FILTERS[f].toon) ? 1 : 0; /* Create: Toon or Clean */
+}
+function effectiveFilter(){ return sanitizeFilterForMode(mode, state3d.filter); }
+function filterDef(){ return FILTERS[effectiveFilter()]; }
+
+var ANIMS = [
+  { id:"idle",   label:"Idle",   icon:'<circle cx="12" cy="6" r="3"/><path d="M12 10v5M8 21l4-6 4 6"/>' },
+  { id:"walk",   label:"Walk",   icon:'<circle cx="13" cy="5" r="3"/><path d="M13 9l-2 5 3 3 1 4M11 14l-3 3-1 4M13 10l3 2M12 10l-3 2"/>' },
+  { id:"run",    label:"Run",    icon:'<circle cx="15" cy="5" r="3"/><path d="M14 9l-4 4 4 2 2 5M10 13l-4 1-2 5M14 10l4 1M12 11l-4-1"/>' },
+  { id:"shoot",  label:"Shoot",  icon:'<circle cx="9" cy="6" r="3"/><path d="M9 10v6M6 21l3-5 3 5M9 12h8M17 12h4M19 9l1.5-2M20.5 13.5 22 15"/>' },
+  { id:"reload", label:"Reload", icon:'<circle cx="10" cy="6" r="3"/><path d="M10 10v6M7 21l3-5 3 5M10 12l6 2M16 17l1 3"/>' },
+  { id:"attack", label:"Attack", icon:'<circle cx="9" cy="7" r="3"/><path d="M9 11v5M6 21l3-5 3 5M10 12l6-5M16 7l5-4M13 13a9 9 0 0 1 7-5"/>' },
+  { id:"slash",  label:"Slash",  icon:'<circle cx="9" cy="7" r="3"/><path d="M9 11v5M6 21l3-5 3 5M10 12l5-4M15 8l5-4M14 14a8 8 0 0 1 6-4"/>' }
+];
+
+/* ---- sprite directions ----
+   Yaw offset from the east-facing side view (model rotated under a
+   fixed orthographic camera). South faces the camera (down-screen
+   in a top-down game), north faces away. Listed clockwise from east
+   so export rows read E, SE, S, SW, W, NW, N, NE. */
+var DIRS = [
+  { id:"E",  label:"East",      arrow:"\u2192", yaw:0 },
+  { id:"SE", label:"Southeast", arrow:"\u2198", yaw:-Math.PI/4 },
+  { id:"S",  label:"South",     arrow:"\u2193", yaw:-Math.PI/2 },
+  { id:"SW", label:"Southwest", arrow:"\u2199", yaw:-3*Math.PI/4 },
+  { id:"W",  label:"West",      arrow:"\u2190", yaw:Math.PI },
+  { id:"NW", label:"Northwest", arrow:"\u2196", yaw:3*Math.PI/4 },
+  { id:"N",  label:"North",     arrow:"\u2191", yaw:Math.PI/2 },
+  { id:"NE", label:"Northeast", arrow:"\u2197", yaw:Math.PI/4 }
+];
+var dirCount = 8;            /* 4 or 8 */
+var dirIndex = 0;            /* index into DIRS; E = classic side view */
+var dirYaw = 0;              /* animated yaw actually rendered */
+var exportYaw = null;        /* exact yaw forced while exporting a frame */
+var exportUseDir = false;    /* export frame uses sprite-direction yaw */
+function activeDirs(){
+  return dirCount===8 ? DIRS : DIRS.filter(function(d){ return d.id.length===1; });
+}
+function currentDir(){ return DIRS[dirIndex]; }
+
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+function lerp(a,b,t){ return a + (b-a)*t; }
+
+/* ---------------- animation: easing + keyframe tracks ---------------- */
+function easeIn(t){ return t*t; }
+function easeInOut(t){ return t*t*(3-2*t); }
+function track(c, keys){ /* keys: [[phase, value, easeToNext?], ...] */
+  if (c <= keys[0][0]) return keys[0][1];
+  for (var i=0; i<keys.length-1; i++){
+    if (c <= keys[i+1][0]){
+      var u = (c-keys[i][0])/(keys[i+1][0]-keys[i][0]);
+      var e = keys[i][2] || easeInOut;
+      return lerp(keys[i][1], keys[i+1][1], e(clamp(u,0,1)));
+    }
+  }
+  return keys[keys.length-1][1];
+}
+
+/* ================================================================
+   3D RENDERER - rigged bodies (Creator humans + RobotExpressive).
+   Idle/walk/run are real clips; shoot/reload/slash are procedural
+   bone overrides
+   layered on the idle clip.
+   Sprite mode = orthographic camera + low-res render +
+   posterized pixels; the model rotates to the selected facing
+   (4/8 directions) and exports as a 2D sprite / sheet.
+   ================================================================ */
+/* Per-body rig facts. face: model forward in world Z. armAxis: which
+   local axis the upper-arm bone length runs along. scale: base model
+   scale (RobotExpressive is ~4.4 units tall). bones maps the
+   canonical bone names used by presets/overrides to this rig's
+   bone names. */
+var CREATOR_BONES = { Hips:"pelvis", Spine:"spine_01", Spine1:"spine_02",
+  Spine2:"spine_03", Neck:"neck_01", Head:"Head",
+  LeftShoulder:"clavicle_l", LeftArm:"upperarm_l",
+  LeftForeArm:"lowerarm_l", LeftHand:"hand_l",
+  RightShoulder:"clavicle_r", RightArm:"upperarm_r",
+  RightForeArm:"lowerarm_r", RightHand:"hand_r",
+  LeftUpLeg:"thigh_l", LeftLeg:"calf_l", LeftFoot:"foot_l",
+  RightUpLeg:"thigh_r", RightLeg:"calf_r", RightFoot:"foot_r" };
+var BODIES = [
+  { id:"robot", label:"Robot", file:"assets/RobotExpressive.glb", face:1, armAxis:"y",
+    clips:{ idle:"Idle", walk:"Walking", run:"Running" },
+    scale:0.37, groundK:0.55, hipsBone:"Body", targetH:1.72,
+    bones:{ Hips:"Body", Spine:"Abdomen", Spine1:"Torso", Spine2:"Torso",
+      Neck:"Neck", Head:"Head",
+      LeftShoulder:"Shoulder.L", LeftArm:"UpperArm.L",
+      LeftForeArm:"LowerArm.L", LeftHand:"Palm2.L",
+      RightShoulder:"Shoulder.R", RightArm:"UpperArm.R",
+      RightForeArm:"LowerArm.R", RightHand:"Palm2.R",
+      LeftUpLeg:"UpperLeg.L", LeftLeg:"LowerLeg.L", LeftFoot:"Foot.L",
+      RightUpLeg:"UpperLeg.R", RightLeg:"LowerLeg.R", RightFoot:"Foot.R" } },
+  /* Creator (Phase 1 batch 1): Quaternius Universal Base head +
+     Modular Outfits Fantasy parts + hairstyles, Universal Animation
+     Library clips — all CC0, merged per base into one GLB with parts
+     rebound to the base skeleton by bone name (merge-creator.py).
+     Part nodes are named Cat_<slot>_<id>; materials keep pack names
+     (MI_Ranger / MI_Hair_1 / MI_Regular_Male ...) for tinting. */
+  { id:"creator-male", zoom:1.12, label:"Creator Male", file:"assets/CreatorMale.glb",
+    face:1, armAxis:"y", creator:true, availability:"public",
+    clips:{ idle:"Idle_Loop", walk:"Walk_Loop", run:"Jog_Fwd_Loop", attack:"Sword_Attack" },
+    bones:CREATOR_BONES },
+  { id:"creator-female", zoom:1.12, label:"Creator Female", file:"assets/CreatorFemale.glb",
+    face:1, armAxis:"y", creator:true, availability:"public",
+    clips:{ idle:"Idle_Loop", walk:"Walk_Loop", run:"Jog_Fwd_Loop", attack:"Sword_Attack" },
+    bones:CREATOR_BONES },
+];
+var CREATOR_IDX = 1; /* first creator body; Robot picker stays below it */
+function isCreatorBody(idx){ return !!(BODIES[idx] && BODIES[idx].creator); }
+/* The active character, independent of view mode: Creator and
+   Sprite can both show a Creator character (outfit, hair, colors,
+   props, clip), 3D and Sprite can both show the Robot.
+   Sprite is a view of whichever character is active. */
+function creatorActive(){ return isCreatorBody(state3d.body); }
+
+/* ================================================================
+   CREATOR CATALOG — the data-driven registry (Phase 1 batch 1).
+   Mirrors CATALOG in assets-src/merge-creator.py. To add a part:
+   drop the GLTF part in the source pack, add one entry there and
+   one option here, re-run the merge — UI, presets, randomizer and
+   export names all read from this registry. Options with id "none"
+   equip nothing. Required slots (body/arms/legs/feet) have no
+   "none": the dressed assembly is head + parts, so an empty slot
+   would leave a visible gap. The hood hides hair (no poke-through).
+   Colors are multipliers on the authored textures: skin/hair/outfit
+   tints by material name, so one variant recolors every part.
+   ================================================================ */
+function catOptions(){ return [{id:"ranger",label:"Ranger"},{id:"peasant",label:"Peasant"}]; }
+var CREATOR_CATALOG = {
+  /* Public build: every catalog entry carries availability.
+     Only "public" entries ship here; "private-only" characters
+     (QAL-licensed, no redistribution) are stripped from this
+     build entirely — files, picker and presets — by the public
+     build transform, and tools/check-public.py fails if any of
+     their asset filenames reappear. kind "modular" = head +
+     swappable outfit parts (human bases). */
+  bases: [
+    { id:"male",   label:"Male",   group:"Human", kind:"modular",
+      availability:"public", body:CREATOR_IDX },
+    { id:"female", label:"Female", group:"Human", kind:"modular",
+      availability:"public", body:CREATOR_IDX + 1 }
+  ],
+  slots: [
+    { id:"body", label:"Body",       group:"outfit", options:catOptions() },
+    { id:"arms", label:"Arms",       group:"outfit", options:catOptions() },
+    { id:"legs", label:"Legs",       group:"outfit", options:catOptions() },
+    { id:"feet", label:"Feet",       group:"outfit", options:catOptions() },
+    { id:"head", label:"Head",       group:"outfit",
+      options:[{id:"none",label:"None"},{id:"hood",label:"Ranger Hood"}] },
+    { id:"acc",  label:"Accessory",  group:"outfit",
+      options:[{id:"none",label:"None"},{id:"pauldron",label:"Pauldrons"}] },
+    { id:"hair", label:"Hair",       group:"face",
+      options:[{id:"none",label:"Bald"},{id:"simple",label:"Simple Parted"},
+               {id:"buns",label:"Buns"},{id:"long",label:"Long"},
+               {id:"buzzed",label:"Buzzed"},{id:"buzzed-female",label:"Buzzed F"}] },
+    { id:"beard", label:"Beard",     group:"face",
+      options:[{id:"none",label:"None"},{id:"beard",label:"Beard"}] },
+    { id:"brows", label:"Brows",     group:"face",
+      options:[{id:"none",label:"None"},{id:"regular",label:"Regular"},
+               {id:"female",label:"Female"}] },
+    /* Props (Phase 1 batch 2): Fantasy Props MegaKit meshes from
+       CreatorProps.glb, normalized grip-at-origin / +Y along the
+       prop (merge-creator.py PROPS). pos/rot tweak the slot anchor
+       in CREATOR_PROP_ANCHORS; prop defaults to the option id. */
+    { id:"handR", label:"Right hand", group:"props",
+      options:[{id:"none",label:"None"},
+               {id:"pistol",label:"Pistol"},{id:"revolver",label:"Revolver"},
+               {id:"shotgun",label:"Shotgun"},{id:"assault",label:"Assault Rifle"},
+               {id:"carbine",label:"Carbine"},{id:"smg",label:"SMG"},
+               {id:"sniper",label:"Sniper Rifle"},{id:"bullpup",label:"Bullpup"},
+               {id:"sword",label:"Sword"},
+               {id:"axe",label:"Axe"},{id:"pickaxe",label:"Pickaxe"},
+               {id:"knife",label:"Knife"},{id:"torch",label:"Torch",rot:[110,0,0]},
+               {id:"potion",label:"Potion",rot:[135,0,0]},
+               {id:"bottle",label:"Bottle",rot:[135,0,0]},
+               {id:"mug",label:"Mug",rot:[135,0,0]},
+               {id:"chalice",label:"Chalice",rot:[135,0,0]},
+               {id:"scroll",label:"Scroll"},{id:"key",label:"Key"},
+               {id:"book",label:"Book",rot:[135,0,0]}] },
+    { id:"handL", label:"Left hand", group:"props",
+      options:[{id:"none",label:"None"},
+               {id:"pistol",label:"Pistol"},{id:"revolver",label:"Revolver"},
+               {id:"shield",label:"Shield",pos:[-0.09,-0.09,0],rot:[0,-90,-90]},
+               {id:"torch",label:"Torch",rot:[110,0,0]},
+               {id:"book",label:"Book",rot:[135,0,0]},
+               {id:"potion",label:"Potion",rot:[135,0,0]},
+               {id:"bottle",label:"Bottle",rot:[135,0,0]},
+               {id:"mug",label:"Mug",rot:[135,0,0]},
+               {id:"chalice",label:"Chalice",rot:[135,0,0]},
+               {id:"scroll",label:"Scroll"},{id:"key",label:"Key"}] },
+    { id:"back", label:"Back", group:"props",
+      options:[{id:"none",label:"None"},
+               {id:"shield",label:"Shield",pos:[0,0,-0.03]},
+               {id:"sword",label:"Sword",pos:[0,-0.28,-0.02],rot:[0,180,24]},
+               {id:"axe",label:"Axe",pos:[0,-0.18,-0.02],rot:[0,180,-20]},
+               {id:"pickaxe",label:"Pickaxe",pos:[0,-0.2,-0.02],rot:[0,180,20]},
+               {id:"bag",label:"Bag",pos:[0,-0.05,-0.11]},
+               {id:"pouch",label:"Pouch",pos:[0,-0.3,-0.02]},
+               {id:"backpack",label:"Backpack",pos:[0,-0.02,-0.06]},
+               {id:"radio",label:"Radio Pack",pos:[0,0.02,-0.03]},
+               {id:"assault",label:"Assault Rifle",pos:[0,-0.08,-0.09],rot:[0,180,18]},
+               {id:"sniper",label:"Sniper Rifle",pos:[0,-0.1,-0.09],rot:[0,180,-16]}] },
+    /* Military head gear (RPS soldiers): SWAT helmet+visor and a
+       soldier helmet dome as cap / flattened tilted beret. Wearing
+       head gear hides hair, like the hood. */
+    { id:"headGear", label:"Head gear", group:"props",
+      options:[{id:"none",label:"None"},
+               {id:"helmet",label:"Helmet + Visor",pos:[0,0.13,0.01]},
+               {id:"cap",label:"Cap",pos:[0,0.21,0.01]},
+               {id:"beret",label:"Beret",prop:"cap",pos:[0.02,0.22,0.01],
+                rot:[0,0,14],scale:[1.08,0.55,1.08]}] }
+  ],
+  skins: [
+    { id:"fair",   label:"Fair",   swatch:"#ebc3a5", mul:[1.50,1.79,2.12] },
+    { id:"light",  label:"Light",  swatch:"#dcab87", mul:[1.41,1.56,1.73] },
+    { id:"warm",   label:"Warm",   swatch:"#c38c69", mul:[1.25,1.28,1.35] },
+    { id:"medium", label:"Medium", swatch:"#9c6d4e", mul:[1,1,1] },
+    { id:"deep",   label:"Deep",   swatch:"#784e37", mul:[0.77,0.72,0.71] },
+    { id:"rich",   label:"Rich",   swatch:"#553728", mul:[0.55,0.50,0.51] }
+  ],
+  hairColors: [
+    { id:"black",  label:"Black",  swatch:"#17130f", mul:[0.12,0.11,0.11] },
+    { id:"brown",  label:"Brown",  swatch:"#3c281a", mul:[0.42,0.28,0.18] },
+    { id:"auburn", label:"Auburn", swatch:"#5d2815", mul:[0.65,0.28,0.15] },
+    { id:"red",    label:"Red",    swatch:"#802b11", mul:[0.90,0.30,0.12] },
+    { id:"blond",  label:"Blond",  swatch:"#a4844e", mul:[1.15,0.92,0.55] },
+    { id:"gray",   label:"Gray",   swatch:"#7a7d80", mul:[0.85,0.87,0.90] },
+    { id:"white",  label:"White",  swatch:"#e6e6eb", mul:[1.60,1.60,1.65] },
+    { id:"blue",   label:"Blue",   swatch:"#1d3287", mul:[0.20,0.35,0.95] },
+    { id:"green",  label:"Green",  swatch:"#1d6332", mul:[0.20,0.70,0.35] },
+    { id:"pink",   label:"Pink",   swatch:"#ab4070", mul:[1.20,0.45,0.75] }
+  ],
+  texVariants: [
+    { id:"original", label:"Variant 1" },
+    { id:"v2", label:"Variant 2" },
+    { id:"v3", label:"Variant 3" }
+  ],
+  variants: [
+    { id:"original", label:"Original", swatch:"#8a7a4a", mul:[1,1,1] },
+    { id:"forest",   label:"Forest",   swatch:"#5a7a3c", mul:[0.75,1.05,0.70] },
+    { id:"crimson",  label:"Crimson",  swatch:"#a03a32", mul:[1.25,0.55,0.50] },
+    { id:"royal",    label:"Royal",    swatch:"#3c4a9e", mul:[0.60,0.65,1.30] },
+    { id:"desert",   label:"Desert",   swatch:"#c2a061", mul:[1.25,1.10,0.80] },
+    { id:"night",    label:"Night",    swatch:"#3a4260", mul:[0.55,0.60,0.85] },
+    { id:"violet",   label:"Violet",   swatch:"#7a4a9e", mul:[0.95,0.60,1.25] },
+    { id:"ember",    label:"Ember",    swatch:"#b96a32", mul:[1.30,0.80,0.45] },
+    /* RPS class/faction colors: green Rock, blue Paper, tan
+       Scissors, brown-red enemy. The swatch is also the exact
+       color MI_Gear props (helmet/backpack/radio) are painted. */
+    { id:"olive",    label:"Olive (Rock)",    swatch:"#5c6e35", mul:[0.72,1.02,0.62] },
+    { id:"medic",    label:"Medic Blue (Paper)", swatch:"#274b8f", mul:[0.45,0.65,1.95] },
+    { id:"tan",      label:"Desert Tan (Scissors)", swatch:"#c2a061", mul:[1.5,1.22,0.68] },
+    { id:"enemy",    label:"Enemy Brown-Red", swatch:"#7a2d1e", mul:[1.18,0.52,0.42] }
+  ],
+  presets: [
+    { id:"ranger",  label:"Ranger",
+      set:{ body:"ranger", arms:"ranger", legs:"ranger", feet:"ranger",
+            head:"none", acc:"none", handR:"sword", handL:"none",
+            back:"none" } },
+    { id:"hooded",  label:"Hooded Ranger",
+      set:{ body:"ranger", arms:"ranger", legs:"ranger", feet:"ranger",
+            head:"hood", acc:"pauldron", handR:"sword", handL:"none",
+            back:"shield" } },
+    { id:"peasant", label:"Peasant",
+      set:{ body:"peasant", arms:"peasant", legs:"peasant", feet:"peasant",
+            head:"none", acc:"none", handR:"none", handL:"none",
+            back:"bag" } },
+    { id:"wanderer", label:"Wanderer",
+      set:{ body:"peasant", arms:"peasant", legs:"ranger", feet:"ranger",
+            head:"hood", acc:"none", handR:"none", handL:"torch",
+            back:"bag" } }
+  ],
+  /* RPS game soldiers, matched to the RPS sprites as closely as
+     the free parts allow: chunky green Rock with shotgun +
+     helmet + big backpack, blue Paper medic with shield +
+     pistol, tan Scissors sniper in a hood; the enemy faction is
+     brown-red humans with helmet/cap/beret and radio. A preset sets
+     the whole character (base, outfit, colors, props, Size
+     morph, extras, clip). Create keeps the smooth 3D look; the
+     preset arms Pixel Toon (128px) for the Sprite view so sprite
+     exports read like the RPS pixel soldiers. */
+  rpsPresets: [
+    { id:"good-rock", faction:"Good", label:"Rock", dot:"#5c6e35",
+      set:{ base:"male", size:{ torso:1, arms:1, legs:0.85 },
+            body:"ranger", arms:"ranger", legs:"ranger",
+            feet:"ranger", head:"none", acc:"pauldron", hair:"buzzed",
+            beard:"beard", brows:"regular", skin:"warm",
+            hairColor:"black", variant:"olive", texVariant:"original",
+            headGear:"helmet", handR:"shotgun", handL:"none",
+            back:"backpack", anim:"Pistol_Idle_Loop" } },
+    { id:"good-paper", faction:"Good", label:"Paper", dot:"#274b8f",
+      set:{ base:"female", size:{ torso:0.5, arms:0.5, legs:0.5 },
+            body:"ranger", arms:"ranger", legs:"ranger",
+            feet:"ranger", head:"none", acc:"pauldron",
+            hair:"buzzed-female", beard:"none", brows:"female",
+            skin:"light", hairColor:"brown", variant:"medic",
+            texVariant:"v3", headGear:"helmet", handR:"pistol",
+            handL:"shield", back:"backpack", anim:"Idle_Shield_Loop" } },
+    { id:"good-scissors", faction:"Good", label:"Scissors", dot:"#c2a061",
+      set:{ base:"female", size:{ torso:0, arms:0, legs:0 },
+            body:"peasant", arms:"peasant", legs:"peasant",
+            feet:"ranger", head:"hood", acc:"none", hair:"long",
+            beard:"none", brows:"female", skin:"light",
+            hairColor:"brown", variant:"tan", texVariant:"v3",
+            headGear:"none", handR:"sniper", handL:"none",
+            back:"radio", anim:"Pistol_Aim_Neutral" } },
+    { id:"evil-rock", faction:"Evil", label:"Rock", dot:"#7a2d1e",
+      set:{ base:"male", size:{ torso:1, arms:1, legs:0.85 },
+            body:"ranger", arms:"ranger", legs:"ranger",
+            feet:"ranger", head:"none", acc:"pauldron", hair:"buzzed",
+            beard:"beard", brows:"regular", skin:"deep",
+            hairColor:"black", variant:"enemy", texVariant:"original",
+            headGear:"helmet", handR:"shotgun", handL:"none",
+            back:"backpack", anim:"Pistol_Idle_Loop" } },
+    { id:"evil-paper", faction:"Evil", label:"Paper", dot:"#7a2d1e",
+      set:{ base:"female", size:{ torso:0.65, arms:0.65, legs:0.65 },
+            body:"ranger", arms:"ranger", legs:"ranger",
+            feet:"ranger", head:"none", acc:"pauldron",
+            hair:"buzzed-female", beard:"none", brows:"female",
+            skin:"medium", hairColor:"black", variant:"enemy",
+            texVariant:"original", headGear:"cap", handR:"pistol",
+            handL:"shield", back:"backpack", anim:"Idle_Shield_Loop" } },
+    { id:"evil-scissors", faction:"Evil", label:"Scissors", dot:"#7a2d1e",
+      set:{ base:"female", size:{ torso:0, arms:0, legs:0 },
+            body:"peasant", arms:"peasant", legs:"peasant",
+            feet:"ranger", head:"none", acc:"none", hair:"long",
+            beard:"none", brows:"female", skin:"medium",
+            hairColor:"black", variant:"enemy", texVariant:"original",
+            headGear:"beret", handR:"sniper", handL:"none",
+            back:"radio", anim:"Pistol_Aim_Neutral" } }
+  ]
+};
+var creatorState = { base:"male", body:"ranger", arms:"ranger", legs:"ranger",
+  feet:"ranger", head:"none", acc:"none", hair:"simple", beard:"none",
+  brows:"regular", skin:"medium", hairColor:"brown", variant:"original",
+  texVariant:"original", handR:"sword", handL:"none", back:"none",
+  headGear:"none", presetId:null,
+  anim:"Idle_Loop",
+  /* per-part Size muscularity (0 slim .. 1 bulky), the pack's
+     authored "Size" shape key on each outfit part; the master
+     slider sets all three. Male Peasant parts and the hood ship
+     without the shape key, so they don't respond. */
+  size:{ torso:0, arms:0, legs:0 },
+  /* Per-character extras toggles (default on) are the only
+     body-specific state: they are parts of that body. Everything else — outfit, face, props, skin, hair
+     color, tint, texture variant, Size, clip — is one shared
+     character state, so switching body changes only the body.
+     Equipment that does not fit the new body is hidden, never
+     overwritten, and returns when switching back. */
+  extras:{} };
+/* Prop anchors: bone + grip offset in bone-local meters / degrees.
+   Hand-local +Y runs along the fingers (the blade direction the
+   sword clips are authored for), so hand props need no rotation;
+   the back anchor faces the prop outward, away from the spine. */
+var CREATOR_PROP_ANCHORS = {
+  handR:{ bone:"RightHand", pos:[-0.01,0.07,0], rot:[0,0,0] },
+  handL:{ bone:"LeftHand",  pos:[0.01,0.07,0],  rot:[0,0,0] },
+  back: { bone:"Spine2",    pos:[0,0.03,-0.20], rot:[0,180,0] },
+  headGear:{ bone:"Head",   pos:[0,0,0],        rot:[0,0,0] }
+};
+/* Animation library (Phase 1 batch 2): every free Standard clip
+   from Universal Animation Library 1 + 2, grouped for the picker.
+   Mirrors CLIP_GROUPS in assets-src/merge-creator.py; the clips
+   themselves live in assets/CreatorAnims.glb (skeleton-only,
+   root travel stripped so each clip plays in place) and bind onto
+   either Creator body by bone name. prop = auto-equip hint: when
+   the clip is picked and that hand is empty, equip the prop the
+   clip was authored for (sword/shield/torch/axe/mug). */
+var CREATOR_ANIMS = [
+  { group:"Locomotion", clips:[
+    {name:"Walk_Loop",label:"Walk",dur:1.33},{name:"Walk_Formal_Loop",label:"Formal Walk",dur:1.33},{name:"Jog_Fwd_Loop",label:"Jog",dur:0.93},
+    {name:"Sprint_Loop",label:"Sprint",dur:0.67},{name:"Crouch_Idle_Loop",label:"Crouch Idle",dur:2.93},{name:"Crouch_Fwd_Loop",label:"Crouch Walk",dur:2.0},
+    {name:"Jump_Start",label:"Jump Start",dur:1.33},{name:"Jump_Loop",label:"Jump Air",dur:2.5},{name:"Jump_Land",label:"Jump Land",dur:1.27},
+    {name:"Roll",label:"Roll",dur:1.47},{name:"Slide_Start",label:"Slide Start",dur:0.83},{name:"Slide_Loop",label:"Slide",dur:2.0},
+    {name:"Slide_Exit",label:"Slide Exit",dur:0.5},{name:"ClimbUp_1m",label:"Climb Up",dur:0.67},{name:"Swim_Idle_Loop",label:"Swim Idle",dur:3.33},
+    {name:"Swim_Fwd_Loop",label:"Swim",dur:1.33},{name:"Walk_Carry_Loop",label:"Carry Walk",dur:2.0},{name:"NinjaJump_Start",label:"Ninja Jump Start",dur:0.97},
+    {name:"NinjaJump_Idle_Loop",label:"Ninja Crouch",dur:2.0},{name:"NinjaJump_Land",label:"Ninja Jump Land",dur:1.27},{name:"Zombie_Walk_Fwd_Loop",label:"Zombie Walk",dur:1.33}
+  ]},
+  { group:"Combat", clips:[
+    {name:"Sword_Idle",label:"Sword Idle",dur:1.67,prop:"handR:sword"},{name:"Sword_Attack",label:"Sword Attack",dur:1.53,prop:"handR:sword"},{name:"Sword_Block",label:"Sword Block",dur:1.23,prop:"handR:sword"},
+    {name:"Sword_Regular_A",label:"Sword Slash A",dur:0.43,prop:"handR:sword"},{name:"Sword_Regular_A_Rec",label:"Slash A Recovery",dur:0.97,prop:"handR:sword"},{name:"Sword_Regular_B",label:"Sword Slash B",dur:0.53,prop:"handR:sword"},
+    {name:"Sword_Regular_B_Rec",label:"Slash B Recovery",dur:1.03,prop:"handR:sword"},{name:"Sword_Regular_C",label:"Sword Slash C",dur:2.0,prop:"handR:sword"},{name:"Sword_Regular_Combo",label:"Sword Combo",dur:3.0,prop:"handR:sword"},
+    {name:"Sword_Dash",label:"Sword Dash",dur:1.57,prop:"handR:sword"},{name:"Idle_Shield_Loop",label:"Shield Idle",dur:2.5,prop:"handL:shield"},{name:"Shield_OneShot",label:"Shield Bash",dur:0.83,prop:"handL:shield"},
+    {name:"Shield_Dash",label:"Shield Dash",dur:1.1,prop:"handL:shield"},{name:"Idle_Shield_Break",label:"Shield Break",dur:1.07,prop:"handL:shield"},{name:"Punch_Jab",label:"Punch Jab",dur:0.87},
+    {name:"Punch_Cross",label:"Punch Cross",dur:1.0},{name:"Melee_Hook",label:"Hook Punch",dur:0.47},{name:"Melee_Hook_Rec",label:"Hook Recovery",dur:0.6},
+    {name:"OverhandThrow",label:"Overhand Throw",dur:1.33},{name:"Pistol_Idle_Loop",label:"Pistol Idle",dur:1.67,prop:"handR:pistol"},{name:"Pistol_Aim_Neutral",label:"Pistol Aim",dur:0.17,prop:"handR:pistol"},
+    {name:"Pistol_Aim_Up",label:"Pistol Aim Up",dur:0.17,prop:"handR:pistol"},{name:"Pistol_Aim_Down",label:"Pistol Aim Down",dur:0.17,prop:"handR:pistol"},{name:"Pistol_Shoot",label:"Pistol Shoot",dur:0.63,prop:"handR:pistol"},
+    {name:"Pistol_Reload",label:"Pistol Reload",dur:1.67,prop:"handR:pistol"},{name:"Spell_Simple_Enter",label:"Spell Enter",dur:0.53},{name:"Spell_Simple_Idle_Loop",label:"Spell Idle",dur:2.1},
+    {name:"Spell_Simple_Shoot",label:"Spell Cast",dur:0.5},{name:"Spell_Simple_Exit",label:"Spell Exit",dur:0.43},{name:"Hit_Chest",label:"Hit Chest",dur:0.33},
+    {name:"Hit_Head",label:"Hit Head",dur:0.43},{name:"Hit_Knockback",label:"Knockback",dur:0.83},{name:"Death01",label:"Death",dur:2.4}
+  ]},
+  { group:"Everyday", clips:[
+    {name:"Idle_Loop",label:"Idle",dur:2.5},{name:"Idle_Talking_Loop",label:"Talking",dur:2.93},{name:"Idle_FoldArms_Loop",label:"Folded Arms",dur:2.5},
+    {name:"Idle_No_Loop",label:"Head Shake",dur:2.5},{name:"Idle_Rail_Loop",label:"Leaning",dur:2.5},{name:"Idle_Rail_Call",label:"Leaning Call",dur:2.5},
+    {name:"Idle_TalkingPhone_Loop",label:"Phone Call",dur:2.93},{name:"Idle_Torch_Loop",label:"Torch Idle",dur:1.27,prop:"handL:torch"},{name:"Idle_Lantern_Loop",label:"Lantern Idle",dur:2.5},
+    {name:"Dance_Loop",label:"Dance",dur:1.0},{name:"Yes",label:"Nod Yes",dur:2.5},{name:"Interact",label:"Interact",dur:2.0},
+    {name:"PickUp_Table",label:"Pick Up",dur:0.83},{name:"Consume",label:"Eat / Drink",dur:1.33,prop:"handR:mug"},{name:"Chest_Open",label:"Open Chest",dur:1.37},
+    {name:"Sitting_Enter",label:"Sit Down",dur:1.3},{name:"Sitting_Idle_Loop",label:"Sitting",dur:1.67},{name:"Sitting_Talking_Loop",label:"Sitting Talk",dur:2.93},
+    {name:"Sitting_Exit",label:"Stand Up",dur:1.03},{name:"LayToIdle",label:"Get Up",dur:1.53},{name:"Driving_Loop",label:"Driving",dur:1.67},
+    {name:"Push_Loop",label:"Pushing",dur:2.67},{name:"Fixing_Kneeling",label:"Fixing Kneeling",dur:5.2},{name:"Farm_Harvest",label:"Harvest",dur:2.5},
+    {name:"Farm_PlantSeed",label:"Plant Seed",dur:2.77},{name:"Farm_Watering",label:"Watering",dur:3.8},{name:"TreeChopping_Loop",label:"Chopping",dur:0.97,prop:"handR:axe"},
+    {name:"Zombie_Idle_Loop",label:"Zombie Idle",dur:1.33},{name:"Zombie_Scratch",label:"Zombie Scratch",dur:1.8}
+  ]}
+];
+var CREATOR_QUICK_ANIMS = [
+  { clip:"Idle_Loop",    label:"Idle",   icon:'<circle cx="12" cy="6" r="3"/><path d="M12 10v5M8 21l4-6 4 6"/>' },
+  { clip:"Walk_Loop",    label:"Walk",   icon:'<circle cx="13" cy="5" r="3"/><path d="M13 9l-2 5 3 3 1 4M11 14l-3 3-1 4M13 10l3 2M12 10l-3 2"/>' },
+  { clip:"Jog_Fwd_Loop", label:"Run",    icon:'<circle cx="15" cy="5" r="3"/><path d="M14 9l-4 4 4 2 2 5M10 13l-4 1-2 5M14 10l4 1M12 11l-4-1"/>' },
+  { clip:"Sword_Attack", label:"Attack", icon:'<circle cx="9" cy="7" r="3"/><path d="M9 11v5M6 21l3-5 3 5M10 12l6-5M16 7l5-4M13 13a9 9 0 0 1 7-5"/>' },
+  { clip:"Pistol_Shoot", label:"Shoot", icon:'<circle cx="9" cy="6" r="3"/><path d="M9 10v6M6 21l3-5 3 5M9 12h8M17 12h4M19 9l1.5-2M20.5 13.5 22 15"/>' },
+  { clip:"Pistol_Reload", label:"Reload", icon:'<circle cx="10" cy="6" r="3"/><path d="M10 10v6M7 21l3-5 3 5M10 12l6 2M16 17l1 3"/>' }
+];
+function creatorClipDef(name){
+  for (var i=0;i<CREATOR_ANIMS.length;i++){
+    var clips = CREATOR_ANIMS[i].clips;
+    for (var j=0;j<clips.length;j++)
+      if (clips[j].name === name) return clips[j];
+  }
+  return null;
+}
+function creatorClipLabel(name){
+  var def = creatorClipDef(name);
+  return def ? def.label : name;
+}
+function creatorBaseDef(){
+  return CREATOR_CATALOG.bases.filter(function(b){
+    return b.id === creatorState.base; })[0] || CREATOR_CATALOG.bases[0];
+}
+function creatorBodyIdx(){ return creatorBaseDef().body; }
+function creatorBaseDefByBody(idx){
+  return CREATOR_CATALOG.bases.filter(function(b){
+    return b.body === idx; })[0] || null;
+}
+function creatorIsFull(){ return creatorBaseDef().kind === "full"; }
+/* One Size setting for every Creator body: per-part on the human
+   bases, its average drives the whole-body Size morph on
+   the human outfit parts. */
+function creatorSizeMaster(){
+  var z = creatorState.size;
+  return (z.torso + z.arms + z.legs) / 3;
+}
+function creatorExtraOn(baseDef, extra){
+  var v = creatorState.extras[baseDef.id + ":" + extra.id];
+  return v === undefined ? true : v;
+}
+function creatorHasWeapon(baseDef){
+  return !!(baseDef.extras || []).filter(function(e){ return e.weapon; }).length;
+}
+function creatorOptionLabel(slotId, optionId){
+  var slot = CREATOR_CATALOG.slots.filter(function(x){ return x.id===slotId; })[0];
+  var opt = slot && slot.options.filter(function(o){ return o.id===optionId; })[0];
+  return opt ? opt.label : optionId;
+}
+function creatorColor(listId, id){
+  var list = CREATOR_CATALOG[listId];
+  return list.filter(function(c){ return c.id===id; })[0] || list[0];
+}
+/* tint for a pack material, by name; null = leave authored color */
+function creatorMaterialTint(matName){
+  if (!matName) return null;
+  if (/^MI_Hair/.test(matName)) return creatorColor("hairColors", creatorState.hairColor).mul;
+  if (/^MI_(Superhero|Regular)/.test(matName)) return creatorColor("skins", creatorState.skin).mul;
+  if (/^MI_(Ranger|Peasant)/.test(matName)) return creatorColor("variants", creatorState.variant).mul;
+  if (/^MI_Gear/.test(matName)){
+    /* military gear is painted the class/faction color itself
+       (the variant swatch), shaded per part */
+    var v = creatorColor("variants", creatorState.variant);
+    var hex = parseInt(v.swatch.slice(1), 16);
+    var shade = matName === "MI_GearDark" ? 0.5
+      : matName === "MI_GearLight" ? 1.12 : 0.92;
+    function lin(c){ return Math.min(1, Math.pow(c / 255, 2.2) * shade); }
+    return [lin(hex >> 16 & 255), lin(hex >> 8 & 255), lin(hex & 255)];
+  }
+  return null;
+}
+function applyCreatorTo(model, baseDef){
+  if (!model) return;
+  var extras = {};
+  if (baseDef && baseDef.extras) baseDef.extras.forEach(function(e){
+    var show = creatorExtraOn(baseDef, e);
+    /* a prop in the right hand replaces the baked weapon */
+    if (e.weapon && creatorState.handR !== "none") show = false;
+    if (e.id === "hair" && creatorState.headGear !== "none") show = false;
+    extras[e.node] = show;
+  });
+  model.traverse(function(o){
+    var m = /^Cat_([a-z]+)_([a-z-]+)/.exec(o.name || "");
+    if (o.isMesh && o.morphTargetInfluences && o.morphTargetInfluences.length){
+      /* Full-body races carry one whole-body Size morph; human
+         outfit parts each carry their own, driven per part:
+         body+belts+pauldrons follow Torso, arms+bracer Arms,
+         legs+boots Legs, so clothes bulk with the body part
+         under them. Parts the pack ships without the shape key
+         (Male Peasant, hood) simply have no morph to drive. */
+      if (baseDef && baseDef.kind === "full")
+        o.morphTargetInfluences[0] = creatorSizeMaster();
+      else if (m){
+        var part = { body:"torso", acc:"torso", arms:"arms",
+                     legs:"legs", feet:"legs" }[m[1]];
+        if (part) o.morphTargetInfluences[0] = creatorState.size[part];
+      }
+    }
+    if (extras[o.name] !== undefined){ o.visible = extras[o.name]; return; }
+    if (!m) return;
+    var show = creatorState[m[1]] === m[2];
+    if (m[1] === "hair" && (creatorState.head === "hood" ||
+        creatorState.headGear !== "none")) show = false;
+    o.visible = show;
+  });
+}
+function applyCreatorParts(){
+  if (!gl) return;
+  CREATOR_CATALOG.bases.forEach(function(b){
+    if (gl.bodies[b.body]) applyCreatorTo(gl.bodies[b.body].model, b);
+  });
+  applyCreatorPropsAll();
+  applySchemeAndFilter();
+  applyCreatorTexVariant();
+}
+/* ---- Creator libraries: animation clips + prop meshes ----
+   Loaded once, shared by both bases. The body GLBs still carry
+   Idle/Walk/Run/Attack, so the Creator works before (or without)
+   these; when a library arrives it is applied to every loaded
+   Creator body and the current clip/props are re-applied. */
+var creatorLibs = { anims:null, props:null, loading:false };
+function ensureCreatorLibs(){
+  if (creatorLibs.loading || (creatorLibs.anims && creatorLibs.props)) return;
+  if (typeof THREE === "undefined" || !THREE.GLTFLoader) return;
+  creatorLibs.loading = true;
+  var loader = new THREE.GLTFLoader();
+  loader.load("assets/CreatorAnims.glb", function(gltf){
+    creatorLibs.anims = gltf.animations;
+    creatorLibs.loading = false;
+    CREATOR_CATALOG.bases.forEach(function(b){
+      if (gl && gl.bodies[b.body]) attachCreatorAnims(gl.bodies[b.body]);
+    });
+    if (gl && gl.current && isCreatorBody(gl.current.idx)){
+      setAnim3D(anim, true); forceRender3D();
+    }
+  }, undefined, function(){ creatorLibs.loading = false; });
+  loader.load("assets/CreatorProps.glb", function(gltf){
+    creatorLibs.props = gltf.scene;
+    gltf.scene.traverse(function(o){
+      if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; }
+    });
+    applyCreatorPropsAll();
+    applySchemeAndFilter();
+    forceRender3D();
+  }, undefined, function(){});
+}
+function attachCreatorAnims(body){
+  if (!creatorLibs.anims) return;
+  /* Clips are authored at human pelvis height; scale root/pelvis
+     travel to this body. Rotations and bind offsets are the
+     character's own, so poses land exactly as authored. */
+  var scale = bodyDef(body).animScale || 1;
+  creatorLibs.anims.forEach(function(clip){
+    var c = clip;
+    if (scale !== 1){
+      c = clip.clone();
+      c.tracks.forEach(function(tr){
+        if (/^(pelvis|root)\.position$/.test(tr.name))
+          for (var i = 0; i < tr.values.length; i++) tr.values[i] *= scale;
+      });
+    }
+    body.actions[c.name] = body.mixer.clipAction(c);
+  });
+}
+/* (Re)build the equipped prop instances on one Creator body from
+   creatorState: clone the normalized mesh, place it on the slot
+   anchor bone with the option's tweak. */
+function applyCreatorProps(body){
+  if (!body || !body.propInst) body.propInst = {};
+  Object.keys(CREATOR_PROP_ANCHORS).forEach(function(slotId){
+    var old = body.propInst[slotId];
+    if (old && old.parent) old.parent.remove(old);
+    body.propInst[slotId] = null;
+    var optId = creatorState[slotId];
+    if (!optId || optId === "none" || !creatorLibs.props) return;
+    var slot = CREATOR_CATALOG.slots.filter(function(x){
+      return x.id === slotId; })[0];
+    var opt = slot && slot.options.filter(function(o){
+      return o.id === optId; })[0];
+    if (!opt) return;
+    var src = creatorLibs.props.getObjectByName("Prop_" + (opt.prop || opt.id));
+    var anchor = CREATOR_PROP_ANCHORS[slotId];
+    var bone = body.bones[anchor.bone];
+    if (!src || !bone) return;
+    var inst = src.clone();
+    var pos = opt.pos || [0,0,0], rot = opt.rot || anchor.rot;
+    var ps = bodyDef(body).propScale || 1; /* size props to the hand */
+    var baseDef = creatorBaseDefByBody(body.idx);
+    if (slotId === "headGear" && baseDef && baseDef.headScale)
+      ps *= baseDef.headScale;
+    var os = opt.scale || [1,1,1];
+    inst.scale.set(ps * os[0], ps * os[1], ps * os[2]);
+    inst.position.set((anchor.pos[0] + pos[0]) * ps,
+                      (anchor.pos[1] + pos[1]) * ps,
+                      (anchor.pos[2] + pos[2]) * ps);
+    inst.rotation.set(rot[0] * Math.PI / 180, rot[1] * Math.PI / 180,
+                      rot[2] * Math.PI / 180);
+    bone.add(inst);
+    body.propInst[slotId] = inst;
+  });
+  prepareMaterials(body);
+}
+function applyCreatorPropsAll(){
+  if (!gl) return;
+  CREATOR_CATALOG.bases.forEach(function(b){
+    if (gl.bodies[b.body]) applyCreatorProps(gl.bodies[b.body]);
+  });
+}
+/* Authored outfit texture variants (pack textures 2/3) live beside
+   the GLBs and swap onto the outfit materials by name; variant 1 is
+   the texture baked into the GLB. */
+var creatorTexCache = {};
+function creatorVariantTexture(family, variantId, done){
+  var key = family + "-" + variantId;
+  if (creatorTexCache[key]){ done(creatorTexCache[key]); return; }
+  new THREE.TextureLoader().load(
+    "assets/tex-" + family + "-" + variantId.slice(1) + ".jpg",
+    function(tex){
+      tex.flipY = false; /* glTF UV convention */
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      creatorTexCache[key] = tex;
+      done(tex);
+    }, undefined, function(){ done(null); });
+}
+/* Which authored-variation family + state a material follows:
+   outfit materials follow the outfit texture variant. Variant 1
+   is the texture baked into the GLB. */
+function creatorTexFamily(baseDef, matName){
+  if (matName === "MI_Ranger") return ["ranger", creatorState.texVariant];
+  if (matName === "MI_Peasant") return ["peasant", creatorState.texVariant];
+  return null;
+}
+function applyCreatorTexVariant(){
+  if (!gl) return;
+  var seen = new Set();
+  CREATOR_CATALOG.bases.forEach(function(b){
+    var body = gl.bodies[b.body];
+    if (!body) return;
+    body.model.traverse(function(o){
+      if (!o.isMesh || !o.userData.stdMat) return;
+      var std = o.userData.stdMat;
+      var fam = creatorTexFamily(b, std.name);
+      if (!fam || seen.has(std)) return;
+      seen.add(std);
+      if (!std.userData.origMap) std.userData.origMap = std.map;
+      var apply = function(tex){
+        std.map = tex || std.userData.origMap;
+        std.needsUpdate = true;
+        CREATOR_CATALOG.bases.forEach(function(bb){
+          var bd = gl.bodies[bb.body];
+          if (!bd) return;
+          bd.model.traverse(function(m){
+            if (m.isMesh && m.userData.stdMat === std && m.userData.toonMat){
+              m.userData.toonMat.map = std.map;
+              m.userData.toonMat.needsUpdate = true;
+            }
+          });
+        });
+        forceRender3D();
+      };
+      if (fam[1] === "original") apply(null);
+      else creatorVariantTexture(fam[0], fam[1], apply);
+    });
+  });
+}
+function creatorExportName(){
+  if (creatorState.presetId) return "rps-" + creatorState.presetId;
+  if (creatorIsFull())
+    return "creator-" + creatorState.base +
+      (creatorState.texVariant !== "original"
+        ? "-" + creatorState.texVariant : "");
+  var s = creatorState.size;
+  var sizeTag = "";
+  if (s.torso || s.arms || s.legs)
+    sizeTag = (s.torso === s.arms && s.arms === s.legs)
+      ? "-size" + Math.round(s.torso * 100)
+      : "-size" + Math.round(s.torso * 100) + "-" +
+        Math.round(s.arms * 100) + "-" + Math.round(s.legs * 100);
+  return "creator-" + creatorState.base + "-" + creatorState.body +
+    (creatorState.head === "hood" ? "-hooded" : "") + sizeTag;
+}
+function animSlug(){
+  return anim.replace(/_Loop$/, "").replace(/_/g, "-").toLowerCase();
+}
+function bodyDef(body){ return BODIES[body.idx]; }
+var gl = null;
+var orbit = { yaw:0.55, pitch:0.20, dist:3.7 };
+
+function init3D(){
+  if (typeof THREE === "undefined" || !THREE.GLTFLoader) return false;
+  var canvas = document.getElementById("gl");
+  var renderer = new THREE.WebGLRenderer({ canvas:canvas, antialias:true, alpha:true, preserveDrawingBuffer:true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  var scene = new THREE.Scene();
+  var camPersp = new THREE.PerspectiveCamera(34, 720/660, 0.1, 60);
+  var camOrtho = new THREE.OrthographicCamera(-1.25, 1.25, 1.15, -1.15, 0.1, 60);
+  camOrtho.position.set(0, 0.90, 8);
+  camOrtho.lookAt(0, 0.90, 0);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfe0e8, 1.15));
+  var sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  sun.position.set(2.2, 7, 2.8); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024,1024);
+  sun.shadow.camera.left=-1.7; sun.shadow.camera.right=1.7;
+  sun.shadow.camera.top=2.2; sun.shadow.camera.bottom=-1;
+  sun.shadow.bias=-0.0005;
+  scene.add(sun);
+  var rim = new THREE.DirectionalLight(0x9fe8da, 1.1);
+  rim.position.set(-4, 3, -3); scene.add(rim);
+
+  var ground = new THREE.Group();
+  var disc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.05, 48),
+    new THREE.MeshStandardMaterial({ color:0xe6eef2, roughness:1 })
+  );
+  disc.rotation.x = -Math.PI/2; disc.receiveShadow = true;
+  ground.add(disc);
+  var ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.99, 1.05, 64),
+    new THREE.MeshBasicMaterial({ color:0x0e9f8a, transparent:true, opacity:0.35, side:THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI/2; ring.position.y = 0.005;
+  ground.add(ring);
+  var blob = new THREE.Mesh(
+    new THREE.CircleGeometry(0.44, 40),
+    new THREE.MeshBasicMaterial({ color:0x1d3148, transparent:true, opacity:0.16, depthWrite:false })
+  );
+  blob.rotation.x = -Math.PI/2; blob.position.y = 0.004; blob.scale.set(1, 0.62, 1);
+  ground.add(blob);
+  scene.add(ground);
+
+  var holder = new THREE.Group(); /* yaw lives here; inner scene gets recoil/crouch offsets */
+  scene.add(holder);
+
+  /* 4-step gradient for toon shading */
+  var gradData = new Uint8Array([90, 150, 205, 255]);
+  var grad = new THREE.DataTexture(gradData, 4, 1, THREE.RedFormat);
+  grad.minFilter = grad.magFilter = THREE.NearestFilter;
+  grad.needsUpdate = true;
+
+  gl = { renderer:renderer, scene:scene, camPersp:camPersp, camOrtho:camOrtho,
+         ground:ground, holder:holder, grad:grad, bodies:{}, current:null, loading:false };
+
+  /* drag to orbit (3D mode) */
+  var drag = null, stage = document.getElementById("stage");
+  stage.addEventListener("pointerdown", function(e){
+    if (mode === "sprite") return;
+    drag = { x:e.clientX, y:e.clientY };
+    stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener("pointermove", function(e){
+    if (!drag) return;
+    orbit.yaw   -= (e.clientX - drag.x) * 0.008;
+    orbit.pitch  = clamp(orbit.pitch + (e.clientY - drag.y) * 0.005, -0.15, 1.1);
+    drag = { x:e.clientX, y:e.clientY };
+  });
+  stage.addEventListener("pointerup", function(){ drag = null; });
+  stage.addEventListener("pointercancel", function(){ drag = null; });
+
+  loadBody(state3d.body);
+  resize3D();
+  return true;
+}
+
+/* ---- humanoid proportion skeletons: bone scaling ---- */
+function applySkeletonTo(body){
+  if (!body) return;
+  var sk = bodyDef(body).creator ? SKELETONS[0] : currentSkeleton();
+  function setBone(name, cum, parentCum, axis){
+    var bone = body.bones[name];
+    if (!bone) return;
+    var w = cum[0]/parentCum[0], l = cum[1]/parentCum[1];
+    if (axis==="x") bone.scale.set(l,w,w); else bone.scale.set(w,l,w);
+  }
+  var armAxis = bodyDef(body).armAxis || "y"; /* arm length axis per rig */
+  var neckCum = [(sk.head[0]+sk.torso[0])/2, sk.torso[1]];
+  setBone("Hips", sk.hips, [1,1], "y");
+  setBone("Spine", sk.torso, sk.hips, "y");
+  setBone("Neck", neckCum, sk.torso, "y");
+  setBone("Head", sk.head, neckCum, "y");
+  setBone("LeftArm", sk.arm, sk.torso, armAxis);
+  setBone("RightArm", sk.arm, sk.torso, armAxis);
+  setBone("LeftUpLeg", sk.leg, sk.hips, "y");
+  setBone("RightUpLeg", sk.leg, sk.hips, "y");
+  body.model.scale.setScalar(sk.overall * (body.baseScale || bodyDef(body).scale || 1));
+}
+function applySkeletonAll(){
+  if (!gl) return;
+  Object.keys(gl.bodies).forEach(function(k){
+    applySkeletonTo(gl.bodies[k]);
+  });
+  resize3D();
+}
+
+/* ---- body loading + calibration ---- */
+function boneByName(root, suffix){
+  var found = null;
+  root.traverse(function(o){
+    if (!found && o.isBone && o.name.indexOf(suffix) >= 0) found = o;
+  });
+  return found;
+}
+/* GLTFLoader sanitizes node names (strips . : / etc, spaces -> _);
+   match the rig's raw bone name the same way, bones only — the robot
+   reuses names like Head/Torso/Foot.L for mesh nodes too. */
+function boneExact(root, rawName){
+  var want = rawName.replace(/\s/g, "_").replace(/[\[\]\.:\\\/]/g, "");
+  var found = null;
+  root.traverse(function(o){
+    /* duplicate node names get a _1/_2 suffix from the loader
+       (robot Torso bone vs Torso mesh -> Torso_1) */
+    if (!found && o.isBone &&
+        (o.name === want || o.name.replace(/_\d+$/, "") === want)) found = o;
+  });
+  return found;
+}
+function loadBody(idx){
+  if (!gl) return;
+  if (gl.bodies[idx]){ activateBody(idx); return; }
+  if (gl.loading){ gl.pending = idx; return; }
+  gl.loading = true;
+  document.getElementById("glLoading").classList.add("show");
+  new THREE.GLTFLoader().load(BODIES[idx].file, function(gltf){
+    gl.loading = false;
+    document.getElementById("glLoading").classList.remove("show");
+    document.getElementById("glFail").style.display = "none";
+    var model = gltf.scene;
+    model.traverse(function(o){
+      if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; }
+    });
+    var mixer = new THREE.AnimationMixer(model);
+    var actions = {};
+    Object.keys(BODIES[idx].clips).forEach(function(k){
+      var clip = THREE.AnimationClip.findByName(gltf.animations, BODIES[idx].clips[k]);
+      if (clip) actions[k] = mixer.clipAction(clip);
+    });
+    var body = { idx:idx, model:model, mixer:mixer, actions:actions,
+                 bones:{}, action:null, actionName:null };
+    ["Hips","Spine","Spine1","Spine2","Neck","Head",
+     "LeftShoulder","LeftArm","LeftForeArm","LeftHand",
+     "RightShoulder","RightArm","RightForeArm","RightHand",
+     "LeftUpLeg","LeftLeg","LeftFoot","RightUpLeg","RightLeg","RightFoot"].forEach(function(n){
+      var raw = (BODIES[idx].bones && BODIES[idx].bones[n]) || n;
+      body.bones[n] = boneExact(model, raw) || boneByName(model, n);
+    });
+    gl.bodies[idx] = body;
+    gl.holder.add(model);
+    if (BODIES[idx].creator){
+      applyCreatorTo(model, creatorBaseDefByBody(idx));
+      ensureCreatorLibs();
+      attachCreatorAnims(body);
+    }
+    model.scale.setScalar(BODIES[idx].scale || 1); /* calibrate in normalized world units */
+    calibrate(body);
+    prepareMaterials(body);
+    if (BODIES[idx].creator){ applyCreatorProps(body); applyCreatorParts(); }
+    applySkeletonTo(body);
+    if (state3d.body === idx) activateBody(idx);
+    else model.visible = false;
+    if (gl.pending !== undefined && gl.pending !== null && gl.pending !== idx){
+      var pending = gl.pending; gl.pending = null; loadBody(pending);
+    } else gl.pending = null;
+  }, undefined, function(){
+    gl.loading = false;
+    document.getElementById("glLoading").classList.remove("show");
+    document.getElementById("glFail").style.display = "grid";
+  });
+}
+function activateBody(idx){
+  if (!gl || !gl.bodies[idx]){ loadBody(idx); return; }
+  Object.keys(gl.bodies).forEach(function(k){ gl.bodies[k].model.visible = (+k === idx); });
+  gl.current = gl.bodies[idx];
+  gl.current.action = null; gl.current.actionName = null;
+  updateModeTag();
+  setAnim3D(anim, true);
+  applySchemeAndFilter();
+  resize3D();
+}
+
+/* Skinned-vertex bounds of the body.
+   Used to plant feet on the ground per clip, center the body,
+   and size pose targets to the body. */
+function skinnedBounds(body, budget){
+  body.model.updateMatrixWorld(true);
+  var bb = { minX:1e9, maxX:-1e9, minY:1e9, maxY:-1e9, minZ:1e9, maxZ:-1e9 };
+  function eat(x,y,z){
+    if (x<bb.minX)bb.minX=x; if (x>bb.maxX)bb.maxX=x;
+    if (y<bb.minY)bb.minY=y; if (y>bb.maxY)bb.maxY=y;
+    if (z<bb.minZ)bb.minZ=z; if (z>bb.maxZ)bb.maxZ=z;
+  }
+  body.model.traverse(function(o){
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    if (o.name && o.name.indexOf("Prop_") === 0) return; /* held props */
+    var pos = o.geometry.attributes.position;
+    if (o.isSkinnedMesh && o.skeleton && o.geometry.attributes.skinIndex){
+      o.skeleton.update();
+      var si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+      var bm = o.skeleton.boneMatrices;
+      var me = new THREE.Matrix4().multiplyMatrices(o.matrixWorld, o.bindMatrixInverse).elements;
+      var be = o.bindMatrix.elements;
+      var step = Math.max(1, Math.floor(pos.count / budget));
+      for (var i=0; i<pos.count; i+=step){
+        var x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i);
+        var bx=be[0]*x+be[4]*y+be[8]*z+be[12],
+            by=be[1]*x+be[5]*y+be[9]*z+be[13],
+            bz=be[2]*x+be[6]*y+be[10]*z+be[14];
+        var idx=[si.getX(i),si.getY(i),si.getZ(i),si.getW(i)];
+        var wgt=[sw.getX(i),sw.getY(i),sw.getZ(i),sw.getW(i)];
+        var sx=0, sy=0, sz=0;
+        for (var j=0;j<4;j++){
+          if (!wgt[j]) continue;
+          var o16=idx[j]*16;
+          sx+=wgt[j]*(bm[o16]*bx+bm[o16+4]*by+bm[o16+8]*bz+bm[o16+12]);
+          sy+=wgt[j]*(bm[o16+1]*bx+bm[o16+5]*by+bm[o16+9]*bz+bm[o16+13]);
+          sz+=wgt[j]*(bm[o16+2]*bx+bm[o16+6]*by+bm[o16+10]*bz+bm[o16+14]);
+        }
+        eat(me[0]*sx+me[4]*sy+me[8]*sz+me[12],
+            me[1]*sx+me[5]*sy+me[9]*sz+me[13],
+            me[2]*sx+me[6]*sy+me[10]*sz+me[14]);
+      }
+    } else {
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      var b=o.geometry.boundingBox, v=new THREE.Vector3();
+      [b.min.x,b.max.x].forEach(function(cx){
+        [b.min.y,b.max.y].forEach(function(cy){
+          [b.min.z,b.max.z].forEach(function(cz){
+            v.set(cx,cy,cz).applyMatrix4(o.matrixWorld); eat(v.x,v.y,v.z);
+          });
+        });
+      });
+    }
+  });
+  return bb;
+}
+/* Sample each clip: lowest sole point over the cycle (so contact
+   frames sit exactly on y=0), mean hips XZ (so the body stays
+   centered), plus height / torso radius / ankle height. */
+function measureBody(body){
+  var m = { ground:{}, center:{}, height:1.8, radius:0.24, ankleY:0.09 };
+  ["idle","walk","run","attack"].forEach(function(name){
+    var act = body.actions[name];
+    if (!act){ m.ground[name]=0; m.center[name]=[0,0]; return; }
+    Object.keys(body.actions).forEach(function(k){ body.actions[k].stop(); });
+    act.reset(); act.play();
+    var dur = act.getClip().duration, minY = Infinity, cx=0, cz=0, n=0;
+    var steps = name==="idle" ? 8 : 20;
+    for (var s2=0; s2<=steps; s2++){
+      act.time = dur*s2/steps;
+      body.mixer.update(0);
+      var bb = skinnedBounds(body, name==="idle" ? 6000 : 2500);
+      if (bb.minY < minY) minY = bb.minY;
+      if (name==="idle" && s2===0){
+        m.height = bb.maxY - bb.minY;
+        m.radius = Math.min(bb.maxX-bb.minX, bb.maxZ-bb.minZ) / 2;
+        var fl = body.bones.LeftFoot, fr = body.bones.RightFoot;
+        if (fl && fr) m.ankleY = Math.min(
+          fl.getWorldPosition(new THREE.Vector3()).y,
+          fr.getWorldPosition(new THREE.Vector3()).y) - bb.minY;
+      }
+      if (body.bones.Hips){
+        var hp = body.bones.Hips.getWorldPosition(new THREE.Vector3());
+        cx += hp.x; cz += hp.z; n++;
+      }
+    }
+    m.ground[name] = -minY;
+    m.center[name] = n ? [cx/n, cz/n] : [0,0];
+  });
+  return m;
+}
+
+/* Calibrated in the idle pose: the right hand's aim orientation
+   (so shoot/reload/slash poses can point the hand along an aim
+   direction on any rig) plus hand/foot/hips orientations relative
+   to the character frame, so poses can set them flat / neutral. */
+function calibrate(body){
+  var def = bodyDef(body);
+  var face = def.face;
+  gl.holder.rotation.y = 0;
+  body.model.position.set(0,0,0);
+  body.measure = measureBody(body);
+  body.baseScale = def.scale || 1;
+  if (def.targetH && body.measure.height > 0){
+    var r = def.targetH / body.measure.height;
+    body.baseScale *= r;
+    body.measure.height *= r; body.measure.radius *= r; body.measure.ankleY *= r;
+    Object.keys(body.measure.ground).forEach(function(k){
+      body.measure.ground[k] *= r;
+      body.measure.center[k] = [body.measure.center[k][0]*r, body.measure.center[k][1]*r];
+    });
+  }
+  var idle = body.actions.idle;
+  Object.keys(body.actions).forEach(function(k){ body.actions[k].stop(); });
+  if (idle){ idle.reset(); idle.play(); body.mixer.update(0); }
+  body.model.updateMatrixWorld(true);
+  var F = new THREE.Vector3(0,0,face), U = new THREE.Vector3(0,1,0);
+  var S = new THREE.Vector3().crossVectors(U,F); /* character left */
+  var basis = new THREE.Matrix4().makeBasis(S,U,F);
+  var bodyQuat = new THREE.Quaternion().setFromRotationMatrix(basis);
+  function wp(bone){ return bone.getWorldPosition(new THREE.Vector3()); }
+  var hand = body.bones.RightHand, elbow = body.bones.RightForeArm;
+  if (hand && elbow){
+    var foreDir = wp(hand).sub(wp(elbow)).normalize();
+    var wx = new THREE.Vector3().crossVectors(U, foreDir).normalize();
+    var wy = new THREE.Vector3().crossVectors(foreDir, wx);
+    var wq = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(wx, wy, foreDir));
+    body.handAimQuat = hand.getWorldQuaternion(new THREE.Quaternion())
+      .invert().multiply(wq);
+  }
+  body.relQuat = {};
+  [["handL","LeftHand"],["handR","RightHand"],["hips","Hips"],
+   ["footL","LeftFoot"],["footR","RightFoot"]].forEach(function(pair){
+    var bone = body.bones[pair[1]];
+    if (bone) body.relQuat[pair[0]] = bodyQuat.clone().invert()
+      .multiply(bone.getWorldQuaternion(new THREE.Quaternion()));
+  });
+}
+/* ---- materials: scheme tint + toon swap ---- */
+function prepareMaterials(body){
+  body.model.traverse(function(o){
+    if (!o.isMesh || o.userData.stdMat) return;
+    o.userData.stdMat = o.material;
+    o.userData.baseColor = o.material.color ? o.material.color.clone() : new THREE.Color(0xffffff);
+  });
+}
+
+function applySchemeAndFilter(){
+  if (!gl || !gl.current) return;
+  var toon = filterDef().toon;
+  var tint = new THREE.Color(SCHEMES[state3d.scheme]);
+  var creator = isCreatorBody(gl.current.idx);
+  gl.current.model.traverse(function(o){
+    if (!o.isMesh || !o.userData.stdMat) return;
+    var std = o.userData.stdMat;
+    var col = o.userData.baseColor.clone();
+    if (creator){
+      var mul = creatorMaterialTint(std.name);
+      if (mul) col.setRGB(mul[0], mul[1], mul[2]);
+    } else col.multiply(tint);
+    if (std.color) std.color.copy(col);
+    if (toon){
+      if (!o.userData.toonMat){
+        o.userData.toonMat = new THREE.MeshToonMaterial({
+          map:std.map || null, gradientMap:gl.grad, side:std.side,
+          vertexColors:!!std.vertexColors,
+          transparent:!!std.transparent, opacity:std.opacity===undefined?1:std.opacity });
+      }
+      o.userData.toonMat.color.copy(col);
+      o.material = o.userData.toonMat;
+    } else {
+      o.material = std;
+    }
+  });
+  resize3D();
+}
+
+/* ---- animation: Robot clips + procedural overrides ---- */
+var CYCLES = { shoot:0.8, reload:2.2, slash:1.15 };
+/* Grounding/centering for one Creator clip, measured on first use
+   (83 clips are too many to sample up front): lowest sole point
+   over the cycle plants contact frames on y=0, mean hips XZ keeps
+   the body centered. Airborne/sitting/death clips ground by their
+   lowest point, which is their contact pose. */
+function measureClip(body, clipName){
+  var act = body.actions[clipName];
+  if (!act || !body.measure) return;
+  if (body.measure.ground[clipName] !== undefined) return;
+  var prev = body.action, prevTime = prev ? prev.time : 0;
+  Object.keys(body.actions).forEach(function(k){ body.actions[k].stop(); });
+  act.reset(); act.play();
+  var dur = act.getClip().duration, minY = Infinity, cx = 0, cz = 0, n = 0;
+  var steps = 24;
+  var savedYaw = gl.holder.rotation.y;
+  gl.holder.rotation.y = 0; /* measure in character space, not view space */
+  body.model.position.set(0,0,0);
+  for (var s2 = 0; s2 <= steps; s2++){
+    act.time = dur * s2 / steps;
+    body.mixer.update(0);
+    var bb = skinnedBounds(body, 2500);
+    if (bb.minY < minY) minY = bb.minY;
+    if (body.bones.Hips){
+      var hp = body.bones.Hips.getWorldPosition(new THREE.Vector3());
+      cx += hp.x; cz += hp.z; n++;
+    }
+  }
+  body.measure.ground[clipName] = -minY;
+  body.measure.center[clipName] = n ? [cx / n, cz / n] : [0, 0];
+  gl.holder.rotation.y = savedYaw;
+  act.stop();
+  if (prev && prev !== act){ prev.reset(); prev.time = prevTime; prev.play(); }
+}
+function setAnim3D(a, instant){
+  if (!gl || !gl.current) return;
+  var body = gl.current;
+  var clipName = body.actions[a] ? a : "idle";
+  if (bodyDef(body).creator) measureClip(body, clipName);
+  if (body.actionName === clipName && body.action) return;
+  var next = body.actions[clipName];
+  if (!next) return;
+  next.reset(); next.enabled = true;
+  next.setEffectiveWeight(1);
+  next.fadeIn(instant ? 0 : 0.22);
+  next.play();
+  if (body.action && body.action !== next) body.action.fadeOut(instant ? 0 : 0.22);
+  body.action = next; body.actionName = clipName;
+}
+/* rotate a bone around a world axis, on top of the clip pose */
+var _q1 = new THREE.Quaternion();
+function rotateBoneWorld(bone, qWorld){
+  var pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  _q1.copy(pq).invert().multiply(qWorld).multiply(pq);
+  bone.quaternion.premultiply(_q1);
+}
+function rotBone(body, name, axisWorld, angle){
+  var bone = body.bones[name];
+  if (!bone || !angle) return;
+  rotateBoneWorld(bone, new THREE.Quaternion().setFromAxisAngle(axisWorld, angle));
+}
+function setBoneWorldQuat(bone, qWorld){
+  if (!bone) return;
+  var pq = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  bone.quaternion.copy(pq.invert().multiply(qWorld));
+  bone.updateWorldMatrix(false, true);
+}
+/* Aim a bone so its child joint points at a world target. */
+function aimBone(bone, child, target){
+  var bp = bone.getWorldPosition(new THREE.Vector3());
+  var cur = child.getWorldPosition(new THREE.Vector3()).sub(bp);
+  var des = target.clone().sub(bp);
+  if (cur.lengthSq() < 1e-8 || des.lengthSq() < 1e-8) return;
+  var q = new THREE.Quaternion().setFromUnitVectors(cur.normalize(), des.normalize());
+  rotateBoneWorld(bone, q);
+  bone.updateWorldMatrix(false, true);
+}
+/* Two-bone IK: upper -> fore -> end reaches target, elbow/knee
+   pushed toward poleDir. Works on any rig / skeleton preset
+   because lengths are measured live from the posed bones. */
+function solveLimb(body, upperName, foreName, endName, target, poleDir){
+  var upper = body.bones[upperName], fore = body.bones[foreName], end = body.bones[endName];
+  if (!upper || !fore || !end) return;
+  var sp = upper.getWorldPosition(new THREE.Vector3());
+  var ep = fore.getWorldPosition(new THREE.Vector3());
+  var wp2 = end.getWorldPosition(new THREE.Vector3());
+  var L1 = ep.distanceTo(sp), L2 = wp2.distanceTo(ep);
+  if (L1 < 1e-5 || L2 < 1e-5) return;
+  var toT = target.clone().sub(sp);
+  var d = clamp(toT.length(), Math.abs(L1-L2)+0.02, (L1+L2)*0.995);
+  var dir = toT.normalize();
+  var tgt = sp.clone().addScaledVector(dir, d);
+  var a = (L1*L1 - L2*L2 + d*d) / (2*d);
+  var h = Math.sqrt(Math.max(0, L1*L1 - a*a));
+  var pole = poleDir.clone().addScaledVector(dir, -poleDir.dot(dir));
+  if (pole.lengthSq() < 1e-6) pole.set(0,-1,0).addScaledVector(dir, dir.y);
+  pole.normalize();
+  var elbow = sp.clone().addScaledVector(dir, a).addScaledVector(pole, h);
+  aimBone(upper, fore, elbow);
+  aimBone(upper, fore, elbow); /* second pass settles scaled bones */
+  aimBone(fore, end, tgt);
+  aimBone(fore, end, tgt);
+}
+
+/* ---- pose system ----
+   A pose is plain data in character space: x = character left,
+   y = up, z = forward, nominal metres relative to the chest
+   (feet relative to the ground centre). applyOverrides builds it
+   for the current animation, scales it to the actual body (arm
+   length, shoulder width, torso depth, leg length) and solves IK
+   so hands land on their targets and feet plant in a stance.
+   Switching animation/body blends between poses instead of
+   snapping. */
+var lastPose = null, blendFrom = null, blendStart = 0;
+function captureBlend(){
+  if (lastPose){ blendFrom = lastPose; blendStart = performance.now(); }
+}
+function v3(x,y,z){ return [x,y,z]; }
+function addV(a,b){ return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+function scaleV(a,k){ return [a[0]*k, a[1]*k, a[2]*k]; }
+function normV(a){
+  var l = Math.sqrt(a[0]*a[0]+a[1]*a[1]+a[2]*a[2]) || 1;
+  return [a[0]/l, a[1]/l, a[2]/l];
+}
+function trackVec(c, keys){
+  return [0,1,2].map(function(i){
+    return track(c, keys.map(function(k){ return [k[0], k[1][i], k[2]]; }));
+  });
+}
+function blendPose(a, b, t){
+  var p = {}, i;
+  var nums = ["torsoYaw","lean","headYaw","headPitch","roll","modelY","centerX","centerZ","hipsFix"];
+  nums.forEach(function(k){ p[k] = lerp(a[k]||0, b[k]||0, t); });
+  ["R","L","feetL","feetR","poleR","poleL","modelOff"].forEach(function(k){
+    p[k] = (a[k] && b[k]) ? [lerp(a[k][0],b[k][0],t), lerp(a[k][1],b[k][1],t), lerp(a[k][2],b[k][2],t)] : b[k];
+  });
+  p.aim = (a.aim && b.aim)
+    ? normV([lerp(a.aim[0],b.aim[0],t), lerp(a.aim[1],b.aim[1],t), lerp(a.aim[2],b.aim[2],t)])
+    : b.aim;
+  p.armIK_R = a.armIK_R || b.armIK_R;
+  p.armIK_L = a.armIK_L || b.armIK_L;
+  p.legIK = a.legIK || b.legIK;
+  p.leftGrip = b.leftGrip;
+  return p;
+}
+function applyOverrides(body, t){
+  var face = BODIES[body.idx].face;
+  var yaw = gl.holder.rotation.y;
+  var F = new THREE.Vector3(Math.sin(yaw)*face, 0, Math.cos(yaw)*face);
+  var U = new THREE.Vector3(0,1,0);
+  var S = new THREE.Vector3().crossVectors(U,F); /* character left */
+  var isCreator = !!bodyDef(body).creator;
+  var sk = isCreator ? SKELETONS[0] : currentSkeleton();
+  var meas = body.measure || { ground:{}, center:{}, radius:0.24, ankleY:0.09 };
+  var clipName = body.actions[anim] ? anim : "idle";
+
+  body.model.position.set(0,0,0);
+  body.model.updateMatrixWorld(true);
+  function bonePos(name){
+    var b = body.bones[name];
+    return b ? b.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3();
+  }
+  var chest0 = bonePos("Spine2");
+  /* live body proportions -> pose scale factors */
+  var armTotal = bonePos("RightArm").distanceTo(bonePos("RightForeArm")) +
+                 bonePos("RightForeArm").distanceTo(bonePos("RightHand"));
+  var legTotal = bonePos("RightUpLeg").distanceTo(bonePos("RightLeg")) +
+                 bonePos("RightLeg").distanceTo(bonePos("RightFoot"));
+  var shoulderDist = bonePos("LeftArm").distanceTo(bonePos("RightArm"));
+  var ctx = {
+    k: clamp(armTotal/0.58, 0.7, 1.55),
+    kx: clamp(shoulderDist/0.42, 0.75, 1.7),
+    legK: clamp(legTotal/0.85, 0.6, 1.5)
+  };
+  ctx.kz = ctx.k;
+  ctx.ky = clamp(chest0.y/1.42, 0.55, 1.15);
+  var shoulderY = (bonePos("LeftArm").y + bonePos("RightArm").y) / 2;
+  ctx.yOffNom = clamp((shoulderY - chest0.y)/ctx.ky - 0.05, 0, 0.35);
+  ctx.ankleNom = (meas.ankleY * sk.overall) / ctx.legK;
+  /* deep torsos (robot) push hand targets forward so grips clear the belly */
+  ctx.pushNom = clamp(meas.radius*sk.overall - 0.24, 0, 0.30) / ctx.kz;
+  function toNom(world, origin){
+    var d = world.clone().sub(origin);
+    return [d.dot(S)/ctx.kx, d.dot(U)/ctx.ky - ctx.yOffNom, d.dot(F)/ctx.kz];
+  }
+  var wristR = toNom(bonePos("RightHand"), chest0);
+  var wristL = toNom(bonePos("LeftHand"), chest0);
+  var footL0 = bonePos("LeftFoot"), footR0 = bonePos("RightFoot");
+  var feetL0 = [footL0.dot(S)/ctx.legK, footL0.y/ctx.legK, footL0.dot(F)/ctx.legK];
+  var feetR0 = [footR0.dot(S)/ctx.legK, footR0.y/ctx.legK, footR0.dot(F)/ctx.legK];
+  var groundY = (meas.ground[clipName]||0) * sk.overall +
+                (bodyDef(body).hipsBone ? 0 : groundOffset(body));
+  var center = meas.center[clipName] || [0,0];
+
+  /* ---------- compute pose ---------- */
+  var pose = {
+    R:wristR, L:wristL, feetL:feetL0, feetR:feetR0,
+    aim:null, roll:0, torsoYaw:0, lean:0, headYaw:0, headPitch:0,
+    armIK_R:false, armIK_L:false, legIK:false, leftGrip:false,
+    poleR:v3(-0.55,-1,-0.45), poleL:v3(0.55,-1,-0.45),
+    modelY:groundY, modelOff:v3(0,0,0),
+    centerX:center[0]*sk.overall, centerZ:center[1]*sk.overall, hipsFix:0
+  };
+  function T(x,y,z){ return v3(x, y + ctx.yOffNom, z + ctx.pushNom); } /* hand target, belly-clearing */
+  function stance(crouch){
+    pose.legIK = true; pose.hipsFix = 1;
+    pose.feetL = v3(0.17, ctx.ankleNom, 0.32);
+    pose.feetR = v3(-0.19, ctx.ankleNom, -0.30);
+    pose.modelY = groundY + crouch * ctx.legK;
+  }
+  function twoHandAim(grip, aim, roll){
+    pose.R = grip; pose.aim = normV(aim); pose.roll = roll || 0;
+    pose.armIK_R = true; pose.armIK_L = true; pose.leftGrip = true;
+    pose.L = addV(grip, scaleV(pose.aim, 0.30)); pose.L[1] -= 0.03;
+  }
+
+  /* Creator body: play the baked Quaternius clips exactly as
+     authored. The procedural shoot/reload/slash poses below belong
+     to the 3D/Sprite bodies — applying them here would pull both
+     hands off the clip pose. Only grounding/centering applies. */
+  if (isCreator){ /* clip pose untouched */ }
+  else if (anim === "shoot"){
+    var f = (t % 0.4) / 0.4;
+    var rec = Math.exp(-f*6);
+    stance(-0.09);
+    pose.torsoYaw = -0.38; pose.lean = 0.10 + rec*0.03;
+    pose.headYaw = 0.34; pose.headPitch = -0.05;
+    pose.poleL = v3(0.7,-1,-0.2);
+    pose.modelOff = v3(0, 0, -rec*0.02);
+    twoHandAim(T(-0.16, 0.01 + rec*0.012, 0.18 - rec*0.035),
+               v3(0.10, rec*0.22, 1), 0);
+  }
+  else if (anim === "reload"){
+    var c = (t % 2.2) / 2.2;
+    stance(-0.07);
+    pose.torsoYaw = -0.30; pose.lean = 0.14;
+    pose.headYaw = 0.26; pose.headPitch = 0.34; /* eyes on the magazine */
+    pose.poleL = v3(0.8,-0.7,0.1);
+    var grip = T(-0.17,-0.20,0.19), aim = normV(v3(0.30,-0.38,1));
+    pose.roll = 0.55;
+    var magP = addV(grip, scaleV(aim,0.13)); magP[1] -= 0.17;
+    var guardP = addV(grip, scaleV(aim,0.30)); guardP[1] -= 0.03;
+    var chargeP = addV(grip, scaleV(aim,-0.04)); chargeP[1] += 0.07;
+    pose.R = grip; pose.aim = aim;
+    pose.armIK_R = true; pose.armIK_L = true; pose.leftGrip = true;
+    var pouch = T(0.26,-0.58,0.02);
+    var magDown = addV(magP, v3(0,-0.22,0.05));
+    var magWell = addV(magP, v3(0,-0.20,0.02));
+    var chargePull = addV(chargeP, scaleV(aim,-0.09));
+    pose.L = trackVec(c, [
+      [0, guardP], [0.12, magP], [0.27, magDown], [0.42, pouch],
+      [0.55, magWell], [0.66, addV(magP, v3(0,-0.03,0))],
+      [0.78, chargeP], [0.86, chargePull], [1, guardP]
+    ]);
+  }
+  else if (anim === "slash"){
+    var s = (t % 1.15) / 1.15;
+    pose.legIK = true; pose.hipsFix = 1;
+    pose.torsoYaw = track(s, [[0,-0.15],[0.35,-0.45],[0.45,-0.50],[0.60,0.42,easeIn],[0.78,0.28],[1,-0.15]]);
+    pose.lean = track(s, [[0,0.08],[0.40,-0.04],[0.60,0.30,easeIn],[0.80,0.18],[1,0.08]]);
+    pose.headYaw = -pose.torsoYaw * 0.75;
+    pose.headPitch = -pose.lean * 0.5 + 0.05;
+    pose.modelY = groundY + track(s, [[0,-0.04],[0.40,-0.02],[0.60,-0.16,easeIn],[0.80,-0.10],[1,-0.04]]) * ctx.legK;
+    var lunge = track(s, [[0,0],[0.42,-0.04],[0.60,0.20,easeIn],[0.80,0.14],[1,0]]);
+    var lift = track(s, [[0,0],[0.45,0],[0.53,0.07],[0.60,0],[1,0]]);
+    pose.feetL = v3(0.15, ctx.ankleNom + lift, 0.24 + lunge);
+    pose.feetR = v3(-0.17, ctx.ankleNom, -0.22 - lunge*0.8);
+    pose.armIK_R = true; pose.armIK_L = true;
+    pose.poleR = v3(-1,0.15,-0.5); pose.poleL = v3(1,-0.6,-0.6);
+    pose.R = trackVec(s, [
+      [0, T(-0.26,-0.30,0.08)], [0.32, T(-0.40,0.16,-0.20)],
+      [0.45, T(-0.42,0.20,-0.24)], [0.60, T(0.18,-0.12,0.34), easeIn],
+      [0.78, T(0.24,-0.18,0.28)], [1, T(-0.26,-0.30,0.08)]
+    ]);
+    pose.aim = normV(trackVec(s, [
+      [0, v3(-0.10,-0.75,-0.55)], [0.32, v3(-0.72,0.30,-0.62)],
+      [0.45, v3(-0.78,0.34,-0.55)], [0.60, v3(0.42,-0.22,0.82), easeIn],
+      [0.78, v3(0.48,-0.38,0.66)], [1, v3(-0.10,-0.75,-0.55)]
+    ]));
+    pose.roll = track(s, [[0,0],[0.45,0.4],[0.60,-0.3],[1,0]]);
+    pose.L = trackVec(s, [
+      [0, T(0.30,-0.32,0.02)], [0.40, T(0.34,-0.04,-0.20)],
+      [0.60, T(0.38,-0.28,-0.32)], [1, T(0.30,-0.32,0.02)]
+    ]);
+  }
+  /* ---------- blend from the previous pose ---------- */
+  if (isCreator) blendFrom = null; /* never blend a procedural pose into the Creator */
+  if (blendFrom && exportYaw === null){
+    var bt = (performance.now() - blendStart) / 220;
+    if (bt >= 1) blendFrom = null;
+    else pose = blendPose(blendFrom, pose, easeInOut(clamp(bt,0,1)));
+  }
+  lastPose = pose;
+
+  /* ---------- apply ---------- */
+  body.model.position.set(
+    -pose.centerX + pose.modelOff[0]*face,
+    pose.modelY + pose.modelOff[1],
+    -pose.centerZ + pose.modelOff[2]*face);
+  if (pose.hipsFix > 0 && body.bones.Hips && body.relQuat && body.relQuat.hips){
+    var charQuat0 = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(S, U, F));
+    var hipsTarget = charQuat0.multiply(body.relQuat.hips);
+    var hipsNow = body.bones.Hips.getWorldQuaternion(new THREE.Quaternion());
+    setBoneWorldQuat(body.bones.Hips, hipsNow.slerp(hipsTarget, pose.hipsFix));
+  }
+  rotBone(body, "Spine", S, pose.lean*0.5);
+  rotBone(body, "Spine2", S, pose.lean*0.5);
+  rotBone(body, "Spine2", U, pose.torsoYaw);
+  rotBone(body, "Head", U, pose.headYaw);
+  rotBone(body, "Head", S, pose.headPitch);
+  body.model.updateMatrixWorld(true);
+  var chest = bonePos("Spine2");
+  function handWorld(vec){
+    return chest.clone()
+      .addScaledVector(S, vec[0]*ctx.kx)
+      .addScaledVector(U, vec[1]*ctx.ky)
+      .addScaledVector(F, vec[2]*ctx.kz);
+  }
+  function poleWorld(vec){
+    return new THREE.Vector3()
+      .addScaledVector(S, vec[0]).addScaledVector(U, vec[1]).addScaledVector(F, vec[2]);
+  }
+  var charQuat = new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(S, U, F));
+
+  if (pose.armIK_R)
+    solveLimb(body, "RightArm", "RightForeArm", "RightHand",
+              handWorld(pose.R), poleWorld(pose.poleR));
+
+  var handQuat = null;
+  if (pose.aim && body.handAimQuat){
+    var aimW = poleWorld(pose.aim).normalize();
+    var xAxis = new THREE.Vector3().crossVectors(U, aimW);
+    if (xAxis.lengthSq() < 1e-6) xAxis.copy(S); else xAxis.normalize();
+    var yAxis = new THREE.Vector3().crossVectors(aimW, xAxis);
+    if (pose.roll){
+      xAxis.applyAxisAngle(aimW, pose.roll);
+      yAxis.applyAxisAngle(aimW, pose.roll);
+    }
+    handQuat = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().makeBasis(xAxis, yAxis, aimW));
+    setBoneWorldQuat(body.bones.RightHand,
+      handQuat.clone().multiply(body.handAimQuat.clone().invert()));
+  }
+
+  if (pose.armIK_L){
+    solveLimb(body, "LeftArm", "LeftForeArm", "LeftHand",
+              handWorld(pose.L), poleWorld(pose.poleL));
+    if (pose.leftGrip && handQuat)
+      setBoneWorldQuat(body.bones.LeftHand,
+        handQuat.clone().multiply(
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,-Math.PI/2))));
+    else if (body.relQuat && body.relQuat.handL)
+      setBoneWorldQuat(body.bones.LeftHand,
+        charQuat.clone().multiply(body.relQuat.handL));
+  }
+
+  if (pose.legIK){
+    var footTargetL = new THREE.Vector3()
+      .addScaledVector(S, pose.feetL[0]*ctx.legK)
+      .addScaledVector(U, pose.feetL[1]*ctx.legK)
+      .addScaledVector(F, pose.feetL[2]*ctx.legK);
+    var footTargetR = new THREE.Vector3()
+      .addScaledVector(S, pose.feetR[0]*ctx.legK)
+      .addScaledVector(U, pose.feetR[1]*ctx.legK)
+      .addScaledVector(F, pose.feetR[2]*ctx.legK);
+    if (bodyDef(body).hipsBone){
+      /* robot feet live outside the leg hierarchy: place them directly */
+      [["LeftFoot", footTargetL], ["RightFoot", footTargetR]].forEach(function(pair){
+        var fb = body.bones[pair[0]];
+        if (!fb) return;
+        fb.position.copy(fb.parent.worldToLocal(pair[1].clone()));
+        fb.updateWorldMatrix(false, true);
+      });
+    }
+    solveLimb(body, "LeftUpLeg", "LeftLeg", "LeftFoot",
+              footTargetL, poleWorld(v3(0.15,0,1)));
+    solveLimb(body, "RightUpLeg", "RightLeg", "RightFoot",
+              footTargetR, poleWorld(v3(-0.15,0,1)));
+    if (body.relQuat){
+      if (body.relQuat.footL) setBoneWorldQuat(body.bones.LeftFoot,
+        charQuat.clone().multiply(body.relQuat.footL));
+      if (body.relQuat.footR) setBoneWorldQuat(body.bones.RightFoot,
+        charQuat.clone().multiply(body.relQuat.footR));
+    }
+  }
+}
+/* ---- render + 2D filter post-process (Sprite view only) ---- */
+function isPixel(){ return filterDef().pixel; } /* low-res chunky */
+function isPost(){ return filterDef().post; }   /* px canvas output */
+function render3D(t){
+  if (!gl || !gl.current) return;
+  var body = gl.current;
+  var face = BODIES[body.idx].face;
+  var baseYaw = face > 0 ? 0 : Math.PI;
+  var yawOff = exportYaw !== null ? exportYaw : dirYaw;
+  gl.holder.rotation.y = (mode==="sprite" || exportUseDir)
+    ? baseYaw + Math.PI/2 + yawOff : baseYaw - orbit.yaw;
+  gl.ground.visible = mode !== "sprite" && !exportUseDir;
+  /* Snapshot the post-mixer pose and restore it after rendering:
+     procedural overrides premultiply bone quaternions, and bones a
+     clip doesn't animate (robot spine/arms in Idle) would otherwise
+     accumulate the override every frame and twist away. */
+  var snapBones = [];
+  Object.keys(body.bones).forEach(function(k){
+    var b = body.bones[k];
+    if (b && snapBones.indexOf(b) < 0) snapBones.push(b);
+  });
+  var snap = snapBones.map(function(b){
+    return { b:b, q:b.quaternion.clone(), p:b.position.clone() };
+  });
+  /* Robot feet sit outside the leg hierarchy: leg-length presets
+     move the Body bone instead of the whole model, feet stay planted.
+     The mixer has just reset Body position from the clip (every robot
+     clip animates it), so add this frame's offset on top. */
+  if (bodyDef(body).hipsBone && body.bones.Hips){
+    var sk = currentSkeleton();
+    body.bones.Hips.position.y +=
+      groundOffset(body) / (100 * (body.baseScale || bodyDef(body).scale || 1) * sk.overall);
+  }
+  /* Robot clips carry scale tracks that reset bone scale every
+     mixer update, so re-apply the skeleton proportions per frame */
+  applySkeletonTo(body);
+  body.model.updateMatrixWorld(true);
+  applyOverrides(body, t);
+  var cam, zoom = viewZoom();
+  if (mode === "sprite" || exportUseDir){
+    cam = gl.camOrtho;
+  } else {
+    cam = gl.camPersp;
+    var cy = Math.cos(orbit.pitch), sy = Math.sin(orbit.pitch);
+    var dist = orbit.dist * zoom;
+    cam.position.set(0, 0.92*zoom + dist*sy, dist*cy);
+    cam.lookAt(0, 0.92*zoom, 0);
+  }
+  gl.renderer.render(gl.scene, cam);
+  if (isPost()) postProcess();
+  snap.forEach(function(s){ s.b.quaternion.copy(s.q); s.b.position.copy(s.p); });
+}
+/* Palettes for the Palette lock + Metal Slug filters, as RGB
+   triples. NES = the standard 54-color system palette; Game Boy
+   = the 4 DMG greens; Faction = ramps around the RPS class
+   colors (olive / medic blue / desert tan / enemy brown-red)
+   plus skin, hair and gunmetal; Military = the muted olive/tan/
+   brown/gray set the Metal Slug style preset locks to. */
+function hexPal(list){
+  return list.map(function(h){
+    var n = parseInt(h.slice(1), 16);
+    return [n >> 16 & 255, n >> 8 & 255, n & 255];
+  });
+}
+var PALETTE_COLORS = [
+  hexPal(["#000000","#fcfcfc","#f8f8f8","#bcbcbc","#7c7c7c","#a4e4fc",
+    "#3cbcfc","#0078f8","#0000fc","#b8b8f8","#6888fc","#0058f8","#0000bc",
+    "#d8b8f8","#9878f8","#6844fc","#4428bc","#f8b8f8","#f878f8","#d800cc",
+    "#940084","#f8a4c0","#f85898","#e40058","#a80020","#f0d0b0","#f87858",
+    "#f83800","#a81000","#fce0a8","#fca044","#e45c10","#881400","#f8d878",
+    "#f8b800","#ac7c00","#503000","#d8f878","#b8f818","#00b800","#007800",
+    "#b8f8b8","#58d854","#00a844","#006800","#b8f8d8","#58f898","#00a844",
+    "#005800","#00fcfc","#00e8d8","#008888","#004058","#f8d8f8","#787878"]),
+  hexPal(["#0f380f","#306230","#8bac0f","#9bbc0f"]),
+  hexPal(["#14100c","#2e2a24","#4a4238","#6e6252","#97876e","#c9b896",
+    "#e8dcc0","#f4ead2","#3a2a1c","#5d4030","#8a5f43","#b98a5e","#dcab87",
+    "#ebc3a5","#2e3d1e","#43582a","#5c6e35","#7d9150","#a8bf7a","#16283f",
+    "#1d3a63","#274b8f","#3f6db3","#7fa3d4","#4a3418","#7a5a28","#c2a061",
+    "#e0c48c","#3d1710","#5d2418","#7a2d1e","#a34a32","#c97a52","#22262b",
+    "#3c434c","#5d666f","#8b959e","#c3cad1","#e8ecf0","#7a1f1f","#b03a2e"])
+];
+var MILITARY_PALETTE = hexPal(["#181410","#2b241c","#40362a","#57493a",
+  "#71604c","#8f7c62","#b09a78","#cdbb96","#e6d9b8","#26331c","#38482a",
+  "#4c5e36","#5c6e35","#64784a","#7d9150","#84965f","#a8b57e","#1f2a33",
+  "#33424e","#4a5a66",
+  "#6b7c88","#97a5ad","#3a2418","#57371f","#77502e","#9a7146","#bd9264",
+  "#dcb287","#f0cfa8","#4a1f16","#6e3020","#8f4630","#b06a4a","#232323",
+  "#3d3d3d","#5c5c5c","#828282","#ababab","#d6d6d6"]);
+var BAYER4 = [0,8,2,10, 12,4,14,6, 3,11,1,9, 15,7,13,5];
+
+function quantizeChannel(v, levels){
+  return Math.round(clamp(v,0,255)/255*(levels-1))/(levels-1)*255;
+}
+/* One pass over the frame: alpha cutout, saturation, banded
+   posterize (optionally Bayer-dithered). */
+function bandPass(d, w, levels, sat, dither, lift){
+  lift = lift || 0;
+  for (var i=0;i<d.length;i+=4){
+    if (d[i+3] < 128){ d[i+3] = 0; continue; }
+    d[i+3] = 255;
+    var r=d[i], g=d[i+1], b=d[i+2];
+    var avg = (r+g+b)/3;
+    r = avg+(r-avg)*sat + lift; g = avg+(g-avg)*sat + lift;
+    b = avg+(b-avg)*sat + lift;
+    if (dither){
+      var p = i/4, x = p % w, y = (p / w) | 0;
+      var off = (BAYER4[(y%4)*4 + (x%4)]/16 - 0.5) * (255/(levels-1));
+      r += off; g += off; b += off;
+    }
+    d[i]   = quantizeChannel(r, levels);
+    d[i+1] = quantizeChannel(g, levels);
+    d[i+2] = quantizeChannel(b, levels);
+  }
+}
+/* Snap every opaque pixel to the nearest palette color
+   (redmean-weighted distance, close to perceived difference). */
+function palettePass(d, pal, sat, mute){
+  for (var i=0;i<d.length;i+=4){
+    if (d[i+3] < 128){ d[i+3] = 0; continue; }
+    d[i+3] = 255;
+    var r=d[i], g=d[i+1], b=d[i+2];
+    if (sat !== 1 || mute){
+      var avg = (r+g+b)/3;
+      r = avg+(r-avg)*sat; g = avg+(g-avg)*sat; b = avg+(b-avg)*sat;
+      if (mute){ r = r*0.94+16; g = g*0.95+14; b = b*0.90+10; }
+    }
+    var best = pal[0], bestD = Infinity;
+    for (var j=0;j<pal.length;j++){
+      var c = pal[j], rm = (r + c[0]) / 2;
+      var dr = r-c[0], dg = g-c[1], db = b-c[2];
+      var dist = (2 + rm/256)*dr*dr + 4*dg*dg + (2 + (255-rm)/256)*db*db;
+      if (dist < bestD){ bestD = dist; best = c; }
+    }
+    d[i] = best[0]; d[i+1] = best[1]; d[i+2] = best[2];
+  }
+}
+/* Chunky pixel clusters: average each block x block cell (opaque
+   pixels only; a cell stays opaque if any pixel in it is), so
+   detail collapses into bigger hand-placed-looking clusters. */
+function clusterPass(d, w, h, block){
+  var src = new Uint8ClampedArray(d);
+  for (var by=0; by<h; by+=block){
+    for (var bx=0; bx<w; bx+=block){
+      var r=0, g=0, b=0, n=0;
+      for (var y=by; y<Math.min(by+block,h); y++)
+        for (var x=bx; x<Math.min(bx+block,w); x++){
+          var i=(y*w+x)*4;
+          if (src[i+3] < 128) continue;
+          r+=src[i]; g+=src[i+1]; b+=src[i+2]; n++;
+        }
+      for (var y2=by; y2<Math.min(by+block,h); y2++)
+        for (var x2=bx; x2<Math.min(bx+block,w); x2++){
+          var j=(y2*w+x2)*4;
+          if (!n){ d[j+3]=0; continue; }
+          d[j]=r/n; d[j+1]=g/n; d[j+2]=b/n; d[j+3]=255;
+        }
+    }
+  }
+}
+/* Dark outline: silhouette edge (opaque next to transparent) plus
+   strong internal luminance steps, dilated by radius for a bold
+   line. Runs after color passes so the line stays clean. */
+function outlinePass(d, w, h, color, threshold, radius){
+  var edge = new Uint8Array(w*h);
+  function lum(i){ return 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2]; }
+  for (var y=0;y<h;y++){
+    for (var x=0;x<w;x++){
+      var p=y*w+x, i=p*4;
+      if (d[i+3] < 128) continue;
+      var l = lum(i), hit = 0;
+      var nb = [[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
+      for (var k=0;k<4;k++){
+        var nx=nb[k][0], ny=nb[k][1];
+        if (nx<0 || ny<0 || nx>=w || ny>=h){ hit=1; break; }
+        var ni=(ny*w+nx)*4;
+        if (d[ni+3] < 128 || Math.abs(lum(ni)-l) > threshold){ hit=1; break; }
+      }
+      edge[p] = hit;
+    }
+  }
+  for (var y2=0;y2<h;y2++){
+    for (var x2=0;x2<w;x2++){
+      var p2=y2*w+x2;
+      if (d[p2*4+3] < 128) continue;
+      var on = 0;
+      for (var dy=-radius; dy<=radius && !on; dy++)
+        for (var dx=-radius; dx<=radius; dx++){
+          var ex=x2+dx, ey=y2+dy;
+          if (ex>=0 && ey>=0 && ex<w && ey<h && edge[ey*w+ex]){ on=1; break; }
+        }
+      if (on){
+        var j=p2*4;
+        d[j]=color[0]; d[j+1]=color[1]; d[j+2]=color[2]; d[j+3]=255;
+      }
+    }
+  }
+}
+/* 2D filter post-process: render -> px canvas. Pixel / Pixel
+   Toon keep their original posterize; Ink, Palette, Dither,
+   Cartoon and Metal Slug layer outline / palette / dither /
+   cluster passes on the same frame, so preview, PNG, sheet and
+   all-directions exports all carry the filter. */
+function postProcess(){
+  var src = gl.renderer.domElement;
+  var px = document.getElementById("px");
+  if (px.width !== src.width || px.height !== src.height){
+    px.width = src.width; px.height = src.height;
+  }
+  var cx = px.getContext("2d", { willReadFrequently:true });
+  cx.clearRect(0,0,px.width,px.height);
+  cx.drawImage(src,0,0);
+  var img = cx.getImageData(0,0,px.width,px.height);
+  var d = img.data, w = px.width, h = px.height;
+  var ef = effectiveFilter();
+  if (ef === 2 || ef === 3){
+    bandPass(d, w, 6, 1.18, false);
+  } else if (ef === 4){ /* Ink */
+    bandPass(d, w, 5, 1.05, false);
+    outlinePass(d, w, h, [20,16,12], 40, 0);
+  } else if (ef === 5){ /* Palette lock */
+    bandPass(d, w, 7, 1.08, false);
+    palettePass(d, PALETTE_COLORS[state3d.palette] || PALETTE_COLORS[0], 1, false);
+  } else if (ef === 6){ /* Dither */
+    bandPass(d, w, 4, 1.12, true);
+  } else if (ef === 7){ /* Cartoon */
+    bandPass(d, w, 4, 1.38, false, 16);
+    outlinePass(d, w, h, [24,18,14], 52, Math.max(1, Math.round(h/220)));
+  } else if (ef === 8){ /* Metal Slug style */
+    clusterPass(d, w, h, 2);
+    bandPass(d, w, 5, 0.95, false, 10);
+    palettePass(d, MILITARY_PALETTE, 1, true);
+    outlinePass(d, w, h, [24,20,16], 36, 0);
+  }
+  cx.putImageData(img,0,0);
+}
+function resize3D(){
+  if (!gl) return;
+  var stage = document.getElementById("stage");
+  var w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;
+  var aspect = w/h;
+  stage.classList.toggle("pixel", isPixel());
+  stage.classList.toggle("post", isPost());
+  if (isPixel() || effectiveFilter() === 7){
+    /* chunky filters render at the Pixel size; Cartoon renders
+       at a fixed higher resolution and upscales smooth, so its
+       bold outline stays crisp without a full-res post pass */
+    var ph = isPixel() ? RES[state3d.res] : 448;
+    gl.renderer.setPixelRatio(1);
+    gl.renderer.setSize(Math.round(ph*aspect), ph, false);
+  } else {
+    gl.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+    gl.renderer.setSize(w, h, false);
+  }
+  gl.camPersp.aspect = aspect;
+  gl.camPersp.updateProjectionMatrix();
+  var zoom = viewZoom(), halfH = 1.02 * zoom;
+  gl.camOrtho.top = halfH; gl.camOrtho.bottom = -halfH;
+  gl.camOrtho.left = -halfH*aspect; gl.camOrtho.right = halfH*aspect;
+  gl.camOrtho.position.set(0, 0.90*zoom, 8);
+  gl.camOrtho.lookAt(0, 0.90*zoom, 0);
+  gl.camOrtho.updateProjectionMatrix();
+  gl.ground.scale.setScalar(zoom);
+}
+/* render one frame right now (paused state, control changes) */
+function forceRender3D(){
+  if (!gl || !gl.current) return;
+  gl.current.mixer.update(0);
+  render3D(time);
+}
+function update3D(dt){
+  if (!gl) return;
+  /* ease the model toward the selected facing, shortest way round */
+  var diff = currentDir().yaw - dirYaw;
+  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  dirYaw += diff * Math.min(1, dt*9);
+  if (Math.abs(diff) < 0.001) dirYaw = currentDir().yaw;
+  if (gl.current){
+    gl.current.mixer.timeScale = speed;
+    gl.current.mixer.update(playing ? dt : 0);
+  }
+  render3D(time);
+}
+/* deterministic frame for export at absolute anim time t;
+   yaw (optional) forces an exact sprite direction for this frame */
+function frame3D(t, yaw){
+  var body = gl.current;
+  var saved = body.action ? body.action.time : 0;
+  if (body.action && body.actions[anim]){
+    body.action.time = t % body.action.getClip().duration;
+    body.mixer.update(0);
+  }
+  exportYaw = (yaw === undefined ? currentDir().yaw : yaw);
+  var savedBlend = blendFrom; blendFrom = null; /* exports use the pure pose */
+  render3D(t);
+  blendFrom = savedBlend;
+  exportYaw = null;
+  var src = isPost() ? document.getElementById("px") : gl.renderer.domElement;
+  var c = document.createElement("canvas");
+  c.width = src.width; c.height = src.height;
+  c.getContext("2d").drawImage(src,0,0);
+  if (body.action) body.action.time = saved;
+  return c;
+}
+function animPeriod(){
+  if (CYCLES[anim]) return CYCLES[anim];
+  if (gl && gl.current && gl.current.action)
+    return gl.current.action.getClip().duration;
+  return { idle:2.1, walk:0.87, run:0.55 }[anim] || 1;
+}
+
+/* ================================================================
+   UI wiring
+   ================================================================ */
+var CAPTIONS = {
+  "creator": "<b>Create.</b> One character, every tab: pick a Creator character or the Robot, shape the body, dress it, add props, animate, then export. Drag the stage to orbit; swipe the panel to switch tabs.",
+  "sprite": "<b>Sprite.</b> The same character as a directional 2D sprite: pick a facing in Animation and a filter in Look, then export a frame or sheet. Transparent background."
+};
+
+/* Creation panel, generated from the catalogs below: every
+   control group lives in exactly one tab section. */
+function creatorHeading(panel, text, gear){
+  var h = document.createElement("h2");
+  if (gear) h.className = "gear";
+  h.textContent = text;
+  panel.appendChild(h);
+  return h;
+}
+/* ================================================================
+   Creation tabs — the data-driven registry for the whole panel.
+   Every control group lives in one tab; the same seven tabs serve
+   Creator characters and Robot, in Create and Sprite
+   views alike. Switching tabs (tap, arrow keys, or swipe) only
+   shows/hides sections: character, animation and export state
+   are never touched. Swipe follows the pull-the-content model:
+   the panel content tracks the finger, dragging left pulls the
+   next tab in from the right, dragging right pulls the previous
+   tab in from the left; short drags snap back.
+   ================================================================ */
+var TABS = [
+  { id:"character", label:"Character",
+    icon:'<circle cx="12" cy="7.5" r="3.6"/><path d="M4.5 20.5c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4"/>' },
+  { id:"body", label:"Body",
+    icon:'<path d="M12 3v18M8.5 6.5 12 3l3.5 3.5M8.5 17.5 12 21l3.5-3.5M4 12h16"/>' },
+  { id:"outfit", label:"Outfit",
+    icon:'<path d="M8.5 4 4 7l2 3.5L8 9.5V20h8V9.5l2 1L20 7l-4.5-3a3.6 3.6 0 0 1-7 0Z"/>' },
+  { id:"props", label:"Props",
+    icon:'<path d="M5 19 16.5 7.5M14 4l6 6-2.5 1L15 8.5 14 4ZM5 19l-1.2 1.8M8.5 15.5l2 2"/>' },
+  { id:"animation", label:"Animation",
+    icon:'<circle cx="12" cy="12" r="8.5"/><path d="M10 8.8v6.4L15.4 12Z"/>' },
+  { id:"look", label:"Look",
+    icon:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3.2"/>' },
+  { id:"export", label:"Export",
+    icon:'<path d="M12 3.5v11m0 0 4.5-4.5M12 14.5 7.5 10M4 20h16"/>' }
+];
+var activeTab = "character";
+function tabIndex(id){
+  for (var i=0;i<TABS.length;i++) if (TABS[i].id===id) return i;
+  return 0;
+}
+function buildPartTabs(){
+  var nav = document.getElementById("partTabs");
+  nav.innerHTML = "";
+  TABS.forEach(function(tab){
+    var b = document.createElement("button");
+    b.setAttribute("role", "tab");
+    b.setAttribute("data-tab", tab.id);
+    b.setAttribute("aria-label", tab.label);
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+      tab.icon + "</svg><span>" + tab.label + "</span>";
+    b.addEventListener("click", function(){ setTab(tab.id); });
+    nav.appendChild(b);
+  });
+  nav.addEventListener("keydown", function(e){
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    var i = tabIndex(activeTab) + (e.key === "ArrowRight" ? 1 : -1);
+    if (i < 0 || i >= TABS.length) return;
+    setTab(TABS[i].id);
+    var btn = nav.querySelector('[data-tab="' + TABS[i].id + '"]');
+    if (btn) btn.focus();
+  });
+  syncTabs();
+}
+function syncTabs(){
+  document.getElementById("layout").setAttribute("data-tab", activeTab);
+  document.querySelectorAll("#partTabs button").forEach(function(b){
+    var on = b.getAttribute("data-tab") === activeTab;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  document.querySelectorAll(".tab-section").forEach(function(sec){
+    sec.classList.toggle("on", sec.getAttribute("data-tab") === activeTab);
+  });
+}
+/* dir: +1 = next tab pulled in from the right, -1 = previous
+   from the left, 0/undefined = plain tap. */
+function setTab(id, dir){
+  if (activeTab === id) return;
+  var from = tabIndex(activeTab), to = tabIndex(id);
+  activeTab = id;
+  syncTabs();
+  var scroll = document.getElementById("tabScroll");
+  scroll.scrollTop = 0;
+  /* Mobile: if the user had scrolled deep into the old tab,
+     bring the new tab's top under the sticky stage + tab bar. */
+  if (window.innerWidth <= 820){
+    var panel = document.getElementById("tabPanel");
+    var panelTop = panel.getBoundingClientRect().top + window.scrollY;
+    var stageH = document.querySelector(".stage").offsetHeight;
+    if (window.scrollY > panelTop - stageH)
+      window.scrollTo(0, Math.max(0, panelTop - stageH - 18));
+  }
+  var content = document.getElementById("tabContent");
+  var reduce = window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce){ content.style.transform = ""; return; }
+  var sign = dir || (to > from ? 1 : -1);
+  content.style.transition = "none";
+  content.style.transform = "translateX(" + (sign * 34) + "px)";
+  content.style.opacity = "0.35";
+  requestAnimationFrame(function(){
+    content.style.transition = "transform .24s ease, opacity .24s ease";
+    content.style.transform = "";
+    content.style.opacity = "";
+  });
+}
+function stepTab(dir){
+  var i = tabIndex(activeTab) + dir;
+  if (i < 0 || i >= TABS.length) return false;
+  setTab(TABS[i].id, dir);
+  return true;
+}
+/* Swipe between tabs on the panel (tab bar + content). Vertical
+   scrolling stays native (touch-action: pan-y); a horizontal
+   drag takes over, the content follows the finger, and release
+   past the threshold switches tabs. Sliders and the animation
+   search keep their own horizontal gestures. */
+function initTabSwipe(){
+  var panel = document.getElementById("tabPanel");
+  var content = document.getElementById("tabContent");
+  var startX = 0, startY = 0, dx = 0, tracking = false, dragging = false;
+  var suppressClick = false;
+  panel.addEventListener("pointerdown", function(e){
+    if (e.target.closest("input, textarea, select")) return;
+    tracking = true; dragging = false;
+    startX = e.clientX; startY = e.clientY; dx = 0;
+  });
+  panel.addEventListener("pointermove", function(e){
+    if (!tracking) return;
+    dx = e.clientX - startX;
+    var dy = e.clientY - startY;
+    if (!dragging){
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      dragging = true;
+      try { panel.setPointerCapture(e.pointerId); } catch (err) {}
+      content.style.transition = "none";
+    }
+    var i = tabIndex(activeTab);
+    var atEdge = (dx > 0 && i === 0) || (dx < 0 && i === TABS.length - 1);
+    content.style.transform =
+      "translateX(" + (dx * (atEdge ? 0.32 : 0.85)) + "px)";
+    e.preventDefault();
+  });
+  function end(e){
+    if (!tracking) return;
+    tracking = false;
+    if (!dragging) return;
+    dragging = false;
+    suppressClick = true;
+    setTimeout(function(){ suppressClick = false; }, 350);
+    content.style.transition = "transform .22s ease";
+    content.style.transform = "";
+    if (dx <= -56) stepTab(1);       /* pulled left: next tab */
+    else if (dx >= 56) stepTab(-1);  /* pulled right: previous */
+  }
+  panel.addEventListener("pointerup", end);
+  panel.addEventListener("pointercancel", end);
+  panel.addEventListener("click", function(e){
+    if (!suppressClick) return;
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+}
+function creatorChips(panel, options, currentId, onPick){
+  var chips = document.createElement("div");
+  chips.className = "chips";
+  options.forEach(function(opt){
+    var b = document.createElement("button");
+    b.className = "chip" + (currentId === opt.id ? " on" : "");
+    b.setAttribute("aria-pressed", currentId === opt.id ? "true" : "false");
+    b.textContent = opt.label;
+    b.addEventListener("click", function(){ onPick(opt.id); });
+    chips.appendChild(b);
+  });
+  panel.appendChild(chips);
+  return chips;
+}
+function creatorSlotEditor(panel, slot){
+  var div = document.createElement("div"); div.className = "slot";
+  var name = document.createElement("div"); name.className = "slot-name";
+  name.innerHTML = slot.label + "<span>" +
+    creatorOptionLabel(slot.id, creatorState[slot.id]) + "</span>";
+  div.appendChild(name);
+  panel.appendChild(div);
+  creatorChips(div, slot.options, creatorState[slot.id], function(id){
+    creatorState[slot.id] = id;
+    creatorState.presetId = null;
+    applyCreatorParts(); buildSlots(); updateModeTag(); forceRender3D();
+  });
+}
+function creatorSwatches(panel, label, listId, stateKey){
+  var div = document.createElement("div"); div.className = "slot";
+  var name = document.createElement("div"); name.className = "slot-name";
+  name.innerHTML = label + "<span>" +
+    creatorColor(listId, creatorState[stateKey]).label + "</span>";
+  div.appendChild(name);
+  var chips = document.createElement("div"); chips.className = "chips";
+  CREATOR_CATALOG[listId].forEach(function(c){
+    var b = document.createElement("button");
+    b.className = "swatch" + (creatorState[stateKey] === c.id ? " on" : "");
+    b.style.background = c.swatch;
+    b.title = c.label;
+    b.setAttribute("aria-label", label + " " + c.label);
+    b.setAttribute("aria-pressed", creatorState[stateKey] === c.id ? "true" : "false");
+    b.addEventListener("click", function(){
+      creatorState[stateKey] = c.id;
+      creatorState.presetId = null;
+      applyCreatorParts(); buildSlots(); forceRender3D();
+    });
+    chips.appendChild(b);
+  });
+  div.appendChild(chips);
+  panel.appendChild(div);
+}
+/* Switch body — and only the body. Outfit, face, props, colors,
+   Size and clip are shared character state and are never touched
+   here: a beard stays on Female, an equipped shotgun stays in
+   the hand, empty hands stay empty coming back. Parts
+   that do not fit the new body (human outfit/face/skin on a
+   full-body character) are hidden by the tab builders and
+   restored on switch-back. Whole-character changes are the
+   explicit ones: RPS presets, outfit presets, Randomize. */
+function setCreatorBase(id){
+  if (creatorState.base === id && creatorActive()) return;
+  if (creatorState.base !== id) creatorState.presetId = null;
+  creatorState.base = id;
+  ensureCreatorCharacter(); /* from the Robot: remember it, restore the Creator clip */
+  state3d.body = creatorBodyIdx();
+  applyCreatorParts();
+  syncCharacterUI();
+}
+/* ---- Clear / Start from scratch ----
+   Each clear removes only what it says, from the one shared
+   character state, so gear hidden on the current body (human
+   modular props on the Robot)
+   is cleared too and cannot pop back on switch-back. Create,
+   Sprite and exports all read the same state, so they stay in
+   sync. The required outfit slots (body/arms/legs/feet) have no
+   empty option — the assembly is head + parts, so hiding them
+   would leave a floating head — so a cleared outfit is the
+   plain Peasant base clothes with the optional hood/pauldrons
+   removed. Hair is body, touched only by
+   Start from scratch, which resets them to their defaults. */
+var WORN_EXTRAS = { chains:true, collar:true, shorts:true };
+function setCreatorExtras(match, value){
+  CREATOR_CATALOG.bases.forEach(function(b){
+    (b.extras || []).forEach(function(e){
+      if (match(e)) creatorState.extras[b.id + ":" + e.id] = value;
+    });
+  });
+}
+function extrasAll(match, wantOn){
+  var ok = true;
+  CREATOR_CATALOG.bases.forEach(function(b){
+    (b.extras || []).forEach(function(e){
+      if (match(e) && creatorExtraOn(b, e) !== wantOn) ok = false;
+    });
+  });
+  return ok;
+}
+function outfitIsClear(){
+  return creatorState.body === "peasant" &&
+    creatorState.arms === "peasant" &&
+    creatorState.legs === "peasant" &&
+    creatorState.feet === "peasant" &&
+    creatorState.head === "none" && creatorState.acc === "none" &&
+    state3d.scheme === 0 &&
+    extrasAll(function(e){ return !!WORN_EXTRAS[e.id]; }, false);
+}
+function propsAreClear(){
+  return creatorState.handR === "none" &&
+    creatorState.handL === "none" &&
+    creatorState.back === "none" &&
+    creatorState.headGear === "none" &&
+    extrasAll(function(e){ return !!e.weapon; }, false);
+}
+function characterIsDefault(){
+  var z = creatorState.size;
+  return creatorActive() && creatorState.base === "male" &&
+    outfitIsClear() && propsAreClear() &&
+    creatorState.hair === "simple" && creatorState.beard === "none" &&
+    creatorState.brows === "regular" && creatorState.skin === "medium" &&
+    creatorState.hairColor === "brown" &&
+    creatorState.variant === "original" &&
+    creatorState.texVariant === "original" &&
+    creatorState.presetId === null &&
+    creatorState.anim === "Idle_Loop" && anim === "Idle_Loop" &&
+    z.torso === 0 && z.arms === 0 && z.legs === 0 &&
+    state3d.skel === 0 && savedBody === 0 &&
+    (savedAnim === null || savedAnim === "idle") &&
+    extrasAll(function(e){
+      return !e.weapon && !WORN_EXTRAS[e.id]; }, true);
+}
+function clearOutfitState(){
+  creatorState.body = "peasant"; creatorState.arms = "peasant";
+  creatorState.legs = "peasant"; creatorState.feet = "peasant";
+  creatorState.head = "none"; creatorState.acc = "none";
+  state3d.scheme = 0; /* Robot color scheme is its outfit color */
+  setCreatorExtras(function(e){ return !!WORN_EXTRAS[e.id]; }, false);
+  creatorState.presetId = null;
+}
+function clearPropsState(){
+  creatorState.handR = "none"; creatorState.handL = "none";
+  creatorState.back = "none"; creatorState.headGear = "none";
+  setCreatorExtras(function(e){ return !!e.weapon; }, false);
+  creatorState.presetId = null;
+}
+function refreshAfterClear(){
+  applyCreatorParts(); /* every loaded body, not just the visible one */
+  applySchemeAndFilter();
+  buildSlots();        /* chips, notes and the Export summary */
+  updateModeTag();
+  forceRender3D();
+}
+function clearOutfit(){ clearOutfitState(); refreshAfterClear(); }
+function clearProps(){ clearPropsState(); refreshAfterClear(); }
+/* Whole-character reset to the clean default: Male in plain
+   clothes, no props or worn/baked equipment on any body (hidden
+   gear included), default face/colors/Size, Idle animation, and
+   the remembered Robot/clip reset too. The current view
+   (Create/Sprite), its filter and the camera are not character
+   state, so they stay as they are. */
+function startFromScratch(){
+  clearOutfitState();
+  clearPropsState();
+  creatorState.base = "male";
+  creatorState.hair = "simple"; creatorState.beard = "none";
+  creatorState.brows = "regular"; creatorState.skin = "medium";
+  creatorState.hairColor = "brown"; creatorState.variant = "original";
+  creatorState.texVariant = "original";
+  creatorState.size = { torso:0, arms:0, legs:0 };
+  setCreatorExtras(function(e){
+    return !e.weapon && !WORN_EXTRAS[e.id]; }, true);
+  creatorState.presetId = null;
+  creatorState.anim = "Idle_Loop";
+  anim = "Idle_Loop";
+  state3d.body = creatorBodyIdx();
+  state3d.skel = 0;
+  savedBody = 0; savedAnim = "idle";
+  speed = 1; playing = true;
+  var speedEl = document.getElementById("speed");
+  if (speedEl) speedEl.value = "1";
+  var speedVal = document.getElementById("speedVal");
+  if (speedVal) speedVal.textContent = "1.00×";
+  var playEl = document.getElementById("playBtn");
+  if (playEl) playEl.setAttribute("aria-label", "Pause");
+  var playIcon = document.getElementById("playIcon");
+  if (playIcon) playIcon.innerHTML =
+    '<rect x="5.5" y="4.5" width="4.6" height="15" rx="1.4"/>' +
+    '<rect x="13.9" y="4.5" width="4.6" height="15" rx="1.4"/>';
+  applyCreatorParts();
+  syncCharacterUI();   /* body, tabs, animation row, export summary */
+  applySkeletonAll();
+  forceRender3D();
+}
+var CLEAR_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" ' +
+  'fill="none" stroke="currentColor" stroke-width="2.2" ' +
+  'stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M4 7h16M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2' +
+  'm3 0-1 13a1.5 1.5 0 0 1-1.5 1.4h-7A1.5 1.5 0 0 1 6 20L5 7"/>' +
+  '<path d="M10 11v6M14 11v6"/></svg>';
+var SCRATCH_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" ' +
+  'fill="none" stroke="currentColor" stroke-width="2.2" ' +
+  'stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5"/></svg>';
+function clearButton(label, title, disabled, onClick){
+  var b = document.createElement("button");
+  b.className = "btn clear";
+  b.title = title;
+  b.disabled = !!disabled;
+  b.innerHTML = CLEAR_ICON + label;
+  b.addEventListener("click", onClick);
+  return b;
+}
+/* Start from scratch is the one whole-character wipe, so it
+   arms on the first tap and only resets on the second — no
+   accidental loss of a design to a stray mobile tap. */
+function scratchButton(){
+  var b = document.createElement("button");
+  b.className = "btn scratch";
+  b.title = "Reset the whole character to the clean default Male: " +
+    "plain clothes, no props, default colors, Size and Idle " +
+    "animation. Tap twice to confirm.";
+  b.disabled = characterIsDefault();
+  var armed = false, timer = null;
+  function disarm(){
+    armed = false;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    b.classList.remove("confirming");
+    b.innerHTML = SCRATCH_ICON + "Start from scratch";
+  }
+  disarm();
+  b.addEventListener("click", function(){
+    if (!armed){
+      armed = true;
+      b.classList.add("confirming");
+      b.innerHTML = SCRATCH_ICON + "Tap again to reset";
+      timer = setTimeout(disarm, 8000);
+      return;
+    }
+    if (timer) clearTimeout(timer);
+    startFromScratch();
+  });
+  return b;
+}
+/* Clear row for a tab: the tab's own clear plus Start from
+   scratch, so both are in thumb reach wherever you are. */
+function clearActionsRow(includeOutfit, includeProps){
+  var row = document.createElement("div");
+  row.className = "tab-actions";
+  if (includeOutfit) row.appendChild(clearButton("Clear outfit",
+    "Plain Peasant clothes, no hood or pauldrons — including the " +
+    "outfit hidden on this body. Hair, colors, props, Size and " +
+    "animation stay.", outfitIsClear(), clearOutfit));
+  if (includeProps) row.appendChild(clearButton("Clear props",
+    "Empty both hands, back and head gear — including hidden " +
+    "gear. Outfit, colors, Size and animation stay.",
+    propsAreClear(), clearProps));
+  row.appendChild(scratchButton());
+  return row;
+}
+
+/* Apply an RPS soldier preset: base, outfit, colors, props,
+   morph/extras and clip in one tap. The soldier stays clean and
+   smooth in Creator; Pixel Toon (128px), the look the RPS
+   sprites use, is armed for the Sprite view only, so switching
+   to Sprite shows/exports the pixel soldier. Applied from
+   Sprite, it takes effect there immediately. */
+function applyRpsPreset(preset){
+  var set = preset.set;
+  Object.keys(set).forEach(function(k){
+    if (k === "extras"){
+      Object.keys(set.extras).forEach(function(ek){
+        creatorState.extras[ek] = set.extras[ek];
+      });
+    } else if (k === "size"){
+      Object.keys(set.size).forEach(function(sk){
+        creatorState.size[sk] = set.size[sk];
+      });
+    } else creatorState[k] = set[k];
+  });
+  creatorState.presetId = preset.id;
+  ensureCreatorCharacter();
+  state3d.body = creatorBodyIdx();
+  anim = creatorState.anim;
+  state3d.res = 1;    /* 128px pixel size for Sprite */
+  if (typeof modeFilter !== "undefined") modeFilter.sprite = 3; /* Pixel Toon, Sprite only */
+  state3d.filter = mode === "sprite" ? 3
+    : sanitizeFilterForMode(mode, state3d.filter); /* Create stays smooth */
+  applyCreatorParts();
+  syncCharacterUI();
+}
+/* RPS soldier picker: Good/Evil x Rock/Paper/Scissors. */
+function creatorRpsPicker(panel){
+  creatorHeading(panel, "RPS soldiers", true);
+  ["Good", "Evil"].forEach(function(faction){
+    var label = document.createElement("div");
+    label.className = "base-group";
+    label.textContent = faction;
+    panel.appendChild(label);
+    var grid = document.createElement("div");
+    grid.className = "rps-grid";
+    CREATOR_CATALOG.rpsPresets
+      .filter(function(p){ return p.faction === faction; })
+      .forEach(function(preset){
+        var b = document.createElement("button");
+        var on = creatorState.presetId === preset.id;
+        b.className = "rps-btn" + (on ? " on" : "");
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+        b.innerHTML = '<span class="rps-dot" style="background:' +
+          preset.dot + '"></span>' + preset.label;
+        b.addEventListener("click", function(){ applyRpsPreset(preset); });
+        grid.appendChild(b);
+      });
+    panel.appendChild(grid);
+  });
+  var note = document.createElement("div");
+  note.className = "creator-note";
+  note.innerHTML = "Matched to the RPS sprites with free Quaternius " +
+    "parts: guns, helmet, cap/beret, backpack and radio are CC0. " +
+    "No true military uniform, ghillie suit or medic cross exists " +
+    "in the free packs, so the Ranger outfit in class colors " +
+    "stands in. Soldiers stay smooth in Create; Pixel Toon " +
+    "applies in the Sprite view for sprite export.";
+  panel.appendChild(note);
+}
+/* Switch the active character to a Robot (Character tab);
+   the Creator character and its clip are remembered for return. */
+function showRobotBody(idx){
+  ensureRobotCharacter();
+  state3d.body = idx;
+  savedBody = idx;
+  syncCharacterUI();
+}
+/* Refresh every character-dependent control after a switch. */
+function syncCharacterUI(){
+  if (gl) loadBody(state3d.body);
+  buildSlots();
+  buildAnimRow();
+  document.getElementById("animLib").hidden = !creatorActive();
+  updateModeTag();
+  resize3D();
+  forceRender3D();
+}
+/* Character picker, grouped by catalog group. */
+function creatorBasePicker(panel, showNote){
+  var groups = [];
+  CREATOR_CATALOG.bases.forEach(function(b){
+    if (groups.indexOf(b.group) < 0) groups.push(b.group);
+  });
+  groups.forEach(function(group){
+    var label = document.createElement("div");
+    label.className = "base-group";
+    label.textContent = group;
+    panel.appendChild(label);
+    var grid = document.createElement("div");
+    grid.className = "base-grid";
+    CREATOR_CATALOG.bases.filter(function(b){ return b.group === group; })
+      .forEach(function(b){
+        var btn = document.createElement("button");
+        var on = creatorActive() && creatorState.base === b.id;
+        btn.className = "chip" + (on ? " on" : "");
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.textContent = b.label;
+        btn.addEventListener("click", function(){ setCreatorBase(b.id); });
+        grid.appendChild(btn);
+      });
+    panel.appendChild(grid);
+  });
+}
+/* Robot, listed in the same Character tab as the
+   Creator characters: one picker for the whole creation flow. */
+function robotBodyPicker(panel){
+  var label = document.createElement("div");
+  label.className = "base-group";
+  label.textContent = "Robot";
+  panel.appendChild(label);
+  var grid = document.createElement("div");
+  grid.className = "base-grid";
+  BODIES.slice(0, CREATOR_IDX).forEach(function(b, i){
+    var btn = document.createElement("button");
+    var on = state3d.body === i;
+    btn.className = "chip" + (on ? " on" : "");
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.textContent = b.label;
+    btn.addEventListener("click", function(){ showRobotBody(i); });
+    grid.appendChild(btn);
+  });
+  panel.appendChild(grid);
+}
+/* Per-part Size sliders (human bases): a master slider that sets
+   Torso / Arms / Legs together, plus one slider per part, driving
+   the outfit parts' authored Size shape key. Values live in
+   creatorState, so they persist across Create/Sprite views
+   switches and ride along into every export. */
+function creatorSizeControls(panel){
+  creatorHeading(panel, "Body size", true);
+  var rows = {};
+  function sizeRow(key, label, master){
+    var row = document.createElement("div");
+    row.className = "morph-row size-row" + (master ? " master" : "");
+    var lab = document.createElement("label");
+    lab.textContent = label;
+    lab.setAttribute("for", "size-" + key);
+    var range = document.createElement("input");
+    range.type = "range"; range.id = "size-" + key;
+    range.min = "0"; range.max = "1"; range.step = "0.01";
+    var val = document.createElement("div");
+    val.className = "speed-val";
+    range.addEventListener("input", function(){
+      var v = parseFloat(range.value);
+      if (master){
+        creatorState.size.torso = v;
+        creatorState.size.arms = v;
+        creatorState.size.legs = v;
+      } else creatorState.size[key] = v;
+      sync();
+      applyCreatorParts(); forceRender3D();
+    });
+    row.appendChild(lab); row.appendChild(range); row.appendChild(val);
+    panel.appendChild(row);
+    rows[key] = { range:range, val:val };
+  }
+  function sync(){
+    var s = creatorState.size;
+    var master = (s.torso + s.arms + s.legs) / 3;
+    rows.master.range.value = String(master);
+    rows.master.val.textContent = Math.round(master * 100) + "%";
+    ["torso", "arms", "legs"].forEach(function(k){
+      rows[k].range.value = String(s[k]);
+      rows[k].val.textContent = Math.round(s[k] * 100) + "%";
+    });
+  }
+  sizeRow("master", "Size", true);
+  var ends = document.createElement("div");
+  ends.className = "size-ends";
+  ends.innerHTML = "<span>Slim</span><span>Bulky</span>";
+  panel.appendChild(ends);
+  sizeRow("torso", "Torso", false);
+  sizeRow("arms", "Arms", false);
+  sizeRow("legs", "Legs", false);
+  sync();
+  var note = document.createElement("div");
+  note.className = "creator-note";
+  note.textContent = "The pack's Size shape key, per outfit part — " +
+    "belts and pauldrons follow Torso, boots follow Legs. " +
+    "Male Peasant parts and the hood ship without the shape key " +
+    "in the free pack, so those don't respond; Ranger parts and " +
+    "Female Peasant do.";
+  panel.appendChild(note);
+}
+function creatorTexVariantEditor(panel, label, stateKey){
+  var div = document.createElement("div"); div.className = "slot";
+  var name = document.createElement("div"); name.className = "slot-name";
+  name.innerHTML = label + "<span>" +
+    creatorColor("texVariants", creatorState[stateKey]).label + "</span>";
+  div.appendChild(name);
+  panel.appendChild(div);
+  creatorChips(div, CREATOR_CATALOG.texVariants, creatorState[stateKey],
+    function(id){
+      creatorState[stateKey] = id;
+      applyCreatorParts(); buildSlots(); forceRender3D();
+    });
+}
+/* ---------- tab builders ----------
+   buildSlots() refills every generated tab section from current
+   state. The Animation section is static markup (direction
+   compass, quick clips, transport, library) and is refreshed by
+   buildAnimRow()/buildCompass() instead. Which character kind
+   is active decides what each tab offers, honestly: Creator
+   characters swap outfit parts and props; Robot reshape
+   with skeleton presets and take a color scheme. */
+function tabSection(id){ return document.getElementById("tab-" + id); }
+function tabNote(sec, text){
+  var note = document.createElement("div");
+  note.className = "creator-note";
+  note.innerHTML = text;
+  sec.appendChild(note);
+  return note;
+}
+function buildCharacterTab(sec){
+  creatorHeading(sec, "Character");
+  var actions = clearActionsRow(true, true);
+  var rand = document.createElement("button");
+  rand.className = "btn";
+  rand.textContent = "Randomize";
+  rand.title = "Randomize the current character kind";
+  rand.addEventListener("click", function(){
+    document.getElementById("randomBtn").click();
+  });
+  actions.insertBefore(rand, actions.firstChild);
+  sec.appendChild(actions);
+  tabNote(sec, "<b>Start from scratch</b> resets the whole character " +
+    "to the clean default Male — plain clothes, no props, default " +
+    "colors, Size and Idle. Tap it twice to confirm. Clear outfit " +
+    "and Clear props remove only that gear, including gear hidden " +
+    "on the current body.").style.marginTop = "-4px";
+  creatorBasePicker(sec, false);
+  robotBodyPicker(sec);
+  creatorRpsPicker(sec);
+  tabNote(sec, "<b>Switching body changes only the body.</b> Outfit, " +
+    "props, colors, Size and animation stay as equipped; parts " +
+    "that don't fit the new body — modular outfit and props on " +
+    "a Robot — are " +
+    "hidden, not removed, and come back when you switch back. " +
+    "RPS soldiers, outfit presets, Randomize and Start from " +
+    "scratch are the explicit whole-character changes.").style.marginTop = "12px";
+  tabNote(sec, "Creator characters (Human Male/Female) swap " +
+    "outfit parts and props. The Robot reshapes with the skeleton " +
+    "presets in <b>Body</b> and takes a color scheme in " +
+    "<b>Outfit</b> - its outfit is baked in, so there are no " +
+    "modular parts to swap.");
+}
+function buildBodyTab(sec){
+  if (creatorActive()){
+    creatorSizeControls(sec);
+    return;
+  }
+  creatorHeading(sec, "Skeleton proportions");
+  tabNote(sec, "Reshape the Robot rig itself — head, torso, arms and " +
+    "legs scale with the preset, in Create, Sprite and every export.");
+  var grid = document.createElement("div");
+  grid.className = "skel-grid";
+  SKELETONS.forEach(function(sk, i){
+    var b = document.createElement("button");
+    b.className = "skel-btn" + (state3d.skel===i ? " on" : "");
+    b.setAttribute("aria-pressed", state3d.skel===i ? "true" : "false");
+    b.innerHTML = "<b>" + sk.label + "</b><span>" + sk.desc + "</span>";
+    b.addEventListener("click", function(){ setSlot("skel", i); });
+    grid.appendChild(b);
+  });
+  sec.appendChild(grid);
+}
+function buildOutfitTab(sec){
+  sec.appendChild(clearActionsRow(true, false));
+  tabNote(sec, "<b>Clear outfit</b> = plain Peasant clothes, no hood " +
+    "or pauldrons" +
+    (creatorActive() && creatorBaseDef().kind === "modular"
+      ? ". "
+      : ", including the outfit hidden on this body. ") +
+    "Hair, colors, props, Size and animation stay.")
+    .style.marginTop = "-4px";
+  if (!creatorActive()){
+    creatorHeading(sec, "Color scheme");
+    var div = document.createElement("div"); div.className = "slot";
+    var chips = document.createElement("div"); chips.className = "chips";
+    SCHEMES.forEach(function(c, i){
+      var b = document.createElement("button");
+      b.className = "swatch" + (state3d.scheme===i ? " on" : "");
+      b.style.background = c;
+      b.setAttribute("aria-label", "Color scheme " + (i+1));
+      b.setAttribute("aria-pressed", state3d.scheme===i ? "true" : "false");
+      b.addEventListener("click", function(){ setSlot("scheme", i); });
+      chips.appendChild(b);
+    });
+    div.appendChild(chips);
+    sec.appendChild(div);
+    tabNote(sec, BODIES[state3d.body].label + "'s outfit is baked into " +
+      "the model, so it takes a color scheme instead of swappable " +
+      "parts. Your Creator outfit (" +
+      creatorOptionLabel("body", creatorState.body) +
+      ") and props stay equipped underneath and return when you " +
+      "switch back to a Creator character — unless you clear them " +
+      "with the buttons above, which also reset this color scheme.");
+    return;
+  }
+  creatorHeading(sec, "Outfit presets");
+  var presetRow = document.createElement("div");
+  presetRow.className = "outfit-row";
+  CREATOR_CATALOG.presets.forEach(function(preset){
+    var b = document.createElement("button");
+    b.className = "chip";
+    b.textContent = preset.label;
+    b.addEventListener("click", function(){
+      Object.keys(preset.set).forEach(function(k){
+        creatorState[k] = preset.set[k];
+      });
+      creatorState.presetId = null;
+      applyCreatorParts(); buildSlots(); updateModeTag(); forceRender3D();
+    });
+    presetRow.appendChild(b);
+  });
+  sec.appendChild(presetRow);
+  creatorHeading(sec, "Outfit parts", true);
+  CREATOR_CATALOG.slots.filter(function(x){ return x.group === "outfit"; })
+    .forEach(function(slot){ creatorSlotEditor(sec, slot); });
+  creatorHeading(sec, "Hair & face", true);
+  CREATOR_CATALOG.slots.filter(function(x){ return x.group === "face"; })
+    .forEach(function(slot){ creatorSlotEditor(sec, slot); });
+  if (creatorState.head === "hood")
+    tabNote(sec, "The hood covers the hairstyle while it is worn.");
+  creatorHeading(sec, "Colors", true);
+  creatorSwatches(sec, "Skin", "skins", "skin");
+  creatorSwatches(sec, "Hair color", "hairColors", "hairColor");
+  creatorTexVariantEditor(sec, "Outfit texture", "texVariant");
+  creatorSwatches(sec, "Tint", "variants", "variant");
+}
+function buildPropsTab(sec){
+  creatorHeading(sec, "Props");
+  sec.appendChild(clearActionsRow(false, true));
+  tabNote(sec, "<b>Clear props</b> empties both hands, back and head " +
+    "gear, including gear hidden on this body. " +
+    "Outfit, colors, Size and animation stay.")
+    .style.marginTop = "-4px";
+  if (!creatorActive()){
+    var kept = ["handR", "handL", "back", "headGear"]
+      .filter(function(k){ return creatorState[k] !== "none"; })
+      .map(function(k){
+        return creatorOptionLabel(k, creatorState[k]); });
+    tabNote(sec, "Modular props fit the Creator characters, so " +
+      (kept.length
+        ? "your equipped " + kept.join(", ") + " " +
+          (kept.length === 1 ? "is" : "are") +
+          " hidden on " + BODIES[state3d.body].label +
+          " — not unequipped — and return on a Creator character, " +
+          "unless you clear them with the button above. "
+        : "nothing is equipped to hide. ") +
+      BODIES[state3d.body].label + " carries its weapon in the " +
+      "<b>Shoot</b>, <b>Reload</b> and <b>Slash</b> poses instead.");
+    var go = document.createElement("button");
+    go.className = "btn";
+    go.textContent = "Open Animation";
+    go.addEventListener("click", function(){ setTab("animation"); });
+    sec.appendChild(go);
+    return;
+  }
+  CREATOR_CATALOG.slots.filter(function(x){ return x.group === "props"; })
+    .forEach(function(slot){ creatorSlotEditor(sec, slot); });
+}
+function buildLookTab(sec){
+  creatorHeading(sec, "Look");
+  if (mode !== "sprite"){
+    creatorChips(sec, FILTERS.slice(0, 2), effectiveFilter(), function(id){
+      state3d.filter = sanitizeFilterForMode(mode, id);
+      buildSlots(); applySchemeAndFilter(); forceRender3D();
+    });
+    tabNote(sec, "Smooth 3D shading for creating. The 2D filters — " +
+      "Pixel, Pixel Toon, Ink, Palette, Dither, Cartoon, Metal Slug — " +
+      "live in the <b>Sprite</b> view, preview and exports alike.")
+      .style.marginTop = "10px";
+    var go = document.createElement("button");
+    go.className = "btn";
+    go.textContent = "Switch to Sprite";
+    go.addEventListener("click", function(){ setMode("sprite"); });
+    sec.appendChild(go);
+    return;
+  }
+  creatorChips(sec, FILTERS, state3d.filter, function(id){
+    state3d.filter = sanitizeFilterForMode(mode, id);
+    buildSlots(); applySchemeAndFilter(); forceRender3D();
+  });
+  if (effectiveFilter() === 5){
+    var palDiv = document.createElement("div"); palDiv.className = "slot";
+    palDiv.style.marginTop = "10px";
+    var palName = document.createElement("div");
+    palName.className = "slot-name";
+    palName.innerHTML = "Palette<span>" +
+      PALETTES[state3d.palette].label + "</span>";
+    palDiv.appendChild(palName);
+    sec.appendChild(palDiv);
+    creatorChips(palDiv, PALETTES, state3d.palette, function(id){
+      state3d.palette = id; buildSlots(); forceRender3D();
+    });
+  }
+  if (FILTER_NOTES[effectiveFilter()])
+    tabNote(sec, FILTER_NOTES[effectiveFilter()]).style.marginTop = "8px";
+  if (isPixel()){
+    var resDiv = document.createElement("div"); resDiv.className = "slot";
+    resDiv.style.marginTop = "10px";
+    var resName = document.createElement("div"); resName.className = "slot-name";
+    resName.innerHTML = "Pixel size<span>" + RES[state3d.res] + "</span>";
+    resDiv.appendChild(resName);
+    sec.appendChild(resDiv);
+    creatorChips(resDiv,
+      RES.map(function(r, i){ return { id:i, label:String(r) }; }),
+      state3d.res, function(id){
+        state3d.res = id; buildSlots(); resize3D(); forceRender3D();
+      });
+  }
+}
+function currentCharacterLabel(){
+  return creatorActive() ? creatorBaseDef().label
+    : BODIES[state3d.body].label + " · " + currentSkeleton().label;
+}
+function currentAnimLabel(){
+  if (creatorActive()) return creatorClipLabel(anim);
+  var found = ANIMS.filter(function(a){ return a.id === anim; })[0];
+  return found ? found.label : anim;
+}
+function buildExportTab(sec){
+  creatorHeading(sec, "Export");
+  tabNote(sec, "<b>" + currentCharacterLabel() + "</b> · " +
+    currentAnimLabel() + " · " +
+    (mode === "sprite"
+      ? "Sprite, facing " + currentDir().id + ", " +
+        FILTERS[effectiveFilter()].label + " filter"
+      : "Create view, " + FILTERS[effectiveFilter()].label + " shading") +
+    ". Transparent background.");
+  var actions = document.createElement("div");
+  actions.className = "export-actions";
+  function exportBtn(label, primary, fn){
+    var b = document.createElement("button");
+    b.className = "btn" + (primary ? " primary" : "");
+    b.textContent = label;
+    b.addEventListener("click", fn);
+    actions.appendChild(b);
+  }
+  exportBtn("Export PNG", true, exportPNG);
+  exportBtn(mode === "sprite"
+    ? "Animation sheet · facing " + currentDir().id
+    : "Animation sheet", false, exportSheet);
+  exportBtn("All " + (mode === "sprite" ? dirCount : 8) +
+    " directions sheet", false, exportAllDirections);
+  sec.appendChild(actions);
+  tabNote(sec, "Export PNG saves the current view and pose. The " +
+    "animation sheet saves 8 frames of the current animation" +
+    (mode === "sprite" ? " in the facing picked in <b>Animation</b>" : "") +
+    ". The all-directions sheet has one row per facing, ready for " +
+    "a 2D game.");
+}
+function buildSlots(){
+  ["character", "body", "outfit", "props", "look", "export"]
+    .forEach(function(id){ tabSection(id).innerHTML = ""; });
+  buildCharacterTab(tabSection("character"));
+  buildBodyTab(tabSection("body"));
+  buildOutfitTab(tabSection("outfit"));
+  buildPropsTab(tabSection("props"));
+  buildLookTab(tabSection("look"));
+  buildExportTab(tabSection("export"));
+  document.getElementById("animLib").hidden = !creatorActive();
+  document.getElementById("animNote").textContent = creatorActive()
+    ? "83 clips on one skeleton — browse or search the library below. " +
+      "Weapon clips equip their prop if that hand is empty."
+    : "Robot clips (Idle, Walk, Run) plus procedural Shoot, Reload " +
+      "and Slash poses. Creator characters get the full 83-clip library.";
+}
+
+function setSlot(id, i){
+  captureBlend();
+  state3d[id] = id === "filter" ? sanitizeFilterForMode(mode, i) : i;
+  if (id === "body") savedBody = i;
+  buildSlots();
+  if (!gl) return;
+  if (id === "skel"){ loadBody(state3d.body); applySkeletonAll(); }
+  else if (id === "body") loadBody(state3d.body);
+  else applySchemeAndFilter();
+  forceRender3D();
+}
+
+function buildAnimRow(){
+  var row = document.getElementById("animRow");
+  row.innerHTML = "";
+  if (creatorActive()){
+    CREATOR_QUICK_ANIMS.forEach(function(an){
+      var b = document.createElement("button");
+      b.className = "anim-btn" + (anim===an.clip ? " on" : "");
+      b.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + an.icon + "</svg>" + an.label;
+      b.addEventListener("click", function(){ setCreatorAnim(an.clip); });
+      row.appendChild(b);
+    });
+    updateAnimLib();
+    return;
+  }
+  ANIMS.filter(function(an){ return an.id!=="attack"; }).forEach(function(an){
+    var b = document.createElement("button");
+    b.className = "anim-btn" + (anim===an.id ? " on" : "");
+    b.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + an.icon + "</svg>" + an.label;
+    b.addEventListener("click", function(){
+      captureBlend();
+      anim = an.id;
+      buildAnimRow();
+      refreshExportTab();
+      setAnim3D(anim); forceRender3D();
+    });
+    row.appendChild(b);
+  });
+}
+/* Pick a Creator clip: play it, remember it across modes, and
+   auto-equip the prop it was authored for if that hand is empty. */
+function setCreatorAnim(clipName){
+  anim = clipName;
+  creatorState.anim = clipName;
+  var def = creatorClipDef(clipName), equipped = false;
+  if (def && def.prop){
+    var parts = def.prop.split(":");
+    if (creatorState[parts[0]] === "none"){
+      creatorState[parts[0]] = parts[1];
+      equipped = true;
+    }
+  }
+  if (equipped) applyCreatorParts();
+  buildAnimRow();
+  if (equipped) buildSlots(); else refreshExportTab();
+  setAnim3D(anim);
+  forceRender3D();
+}
+/* ---- Creator animation library: search + groups + clip grid ---- */
+var animLibOpen = false, animLibGroup = "All", animLibQuery = "";
+function buildAnimLib(){
+  var wrap = document.getElementById("animLib");
+  wrap.innerHTML = "";
+  var head = document.createElement("div");
+  head.className = "anim-lib-head";
+  var total = CREATOR_ANIMS.reduce(function(n, g){ return n + g.clips.length; }, 0);
+  head.innerHTML = '<div class="cur">Animation · <span id="animLibCur"></span></div>' +
+    '<div class="count">' + total + ' clips</div>';
+  var toggle = document.createElement("button");
+  toggle.className = "btn";
+  toggle.id = "animLibToggle";
+  toggle.textContent = animLibOpen ? "Close" : "Browse animations";
+  toggle.setAttribute("aria-expanded", animLibOpen ? "true" : "false");
+  toggle.addEventListener("click", function(){
+    animLibOpen = !animLibOpen;
+    buildAnimLib();
+    if (animLibOpen){
+      var search = document.getElementById("animLibSearch");
+      if (search && window.innerWidth > 820) search.focus();
+    }
+  });
+  head.appendChild(toggle);
+  wrap.appendChild(head);
+  var body = document.createElement("div");
+  body.className = "anim-lib-body";
+  body.hidden = !animLibOpen;
+  var search = document.createElement("input");
+  search.className = "anim-search";
+  search.id = "animLibSearch";
+  search.type = "search";
+  search.placeholder = "Search animations — sword, dance, swim…";
+  search.setAttribute("aria-label", "Search animations");
+  search.value = animLibQuery;
+  search.addEventListener("input", function(){
+    animLibQuery = search.value;
+    renderAnimLibList();
+  });
+  body.appendChild(search);
+  var groups = document.createElement("div");
+  groups.className = "anim-groups";
+  ["All"].concat(CREATOR_ANIMS.map(function(g){ return g.group; }))
+    .forEach(function(name){
+      var b = document.createElement("button");
+      b.className = "chip" + (animLibGroup === name ? " on" : "");
+      b.textContent = name;
+      b.setAttribute("aria-pressed", animLibGroup === name ? "true" : "false");
+      b.addEventListener("click", function(){
+        animLibGroup = name;
+        buildAnimLib();
+      });
+      groups.appendChild(b);
+    });
+  body.appendChild(groups);
+  var list = document.createElement("div");
+  list.className = "anim-list";
+  list.id = "animLibList";
+  body.appendChild(list);
+  wrap.appendChild(body);
+  updateAnimLib();
+  renderAnimLibList();
+}
+function renderAnimLibList(){
+  var list = document.getElementById("animLibList");
+  if (!list) return;
+  list.innerHTML = "";
+  var q = animLibQuery.trim().toLowerCase(), shown = 0;
+  CREATOR_ANIMS.forEach(function(g){
+    if (animLibGroup !== "All" && animLibGroup !== g.group) return;
+    g.clips.forEach(function(clip){
+      if (q && (clip.label + " " + clip.name + " " + g.group)
+          .toLowerCase().indexOf(q) < 0) return;
+      shown++;
+      var b = document.createElement("button");
+      b.className = "anim-clip" + (anim === clip.name ? " on" : "");
+      b.setAttribute("aria-pressed", anim === clip.name ? "true" : "false");
+      b.innerHTML = "<span>" + clip.label + "</span><small>" +
+        clip.dur.toFixed(1) + "s</small>";
+      b.addEventListener("click", function(){ setCreatorAnim(clip.name); });
+      list.appendChild(b);
+    });
+  });
+  if (!shown){
+    var none = document.createElement("div");
+    none.className = "anim-none";
+    none.textContent = "No animations match that search.";
+    list.appendChild(none);
+  }
+}
+function updateAnimLib(){
+  var cur = document.getElementById("animLibCur");
+  if (cur) cur.textContent = creatorClipLabel(anim);
+  renderAnimLibList();
+}
+
+/* ---- direction compass ---- */
+var COMPASS_ORDER = ["NW","N","NE","W",null,"E","SW","S","SE"];
+function buildCompass(){
+  var box = document.getElementById("compass");
+  box.innerHTML = "";
+  COMPASS_ORDER.forEach(function(id){
+    if (!id){
+      var hub = document.createElement("div");
+      hub.className = "hub";
+      hub.innerHTML = '<svg id="hubArrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m0 0-6-6m6 6-6 6"/></svg>';
+      box.appendChild(hub);
+      return;
+    }
+    var idx = DIRS.findIndex(function(d){ return d.id===id; });
+    var d = DIRS[idx];
+    var b = document.createElement("button");
+    b.textContent = d.arrow;
+    b.title = d.id + " · " + d.label;
+    b.setAttribute("aria-label", "Face " + d.label);
+    b.setAttribute("aria-pressed", idx===dirIndex ? "true" : "false");
+    if (idx===dirIndex) b.className = "on";
+    if (dirCount===4 && id.length===2){ b.classList.add("off"); b.disabled = true; }
+    b.addEventListener("click", function(){ setDirection(idx); });
+    box.appendChild(b);
+  });
+  /* hub arrow points the way the character faces (E = 0deg) */
+  var hubArrow = document.getElementById("hubArrow");
+  if (hubArrow) hubArrow.style.transform =
+    "rotate(" + (-currentDir().yaw*180/Math.PI) + "deg)";
+  document.getElementById("dirName").textContent =
+    currentDir().id + " · " + currentDir().label;
+  document.getElementById("dir4").classList.toggle("on", dirCount===4);
+  document.getElementById("dir8").classList.toggle("on", dirCount===8);
+  updateModeTag();
+}
+function refreshExportTab(){
+  var sec = tabSection("export");
+  sec.innerHTML = "";
+  buildExportTab(sec);
+}
+function setDirection(idx){
+  dirIndex = idx;
+  buildCompass();
+  refreshExportTab();
+  forceRender3D();
+}
+function setDirCount(n){
+  dirCount = n;
+  /* a diagonal facing snaps to the nearest cardinal in 4-dir mode */
+  if (n===4 && currentDir().id.length===2)
+    dirIndex = (dirIndex+1) % DIRS.length;
+  buildCompass();
+  refreshExportTab();
+  forceRender3D();
+}
+document.getElementById("dir4").addEventListener("click", function(){ setDirCount(4); });
+document.getElementById("dir8").addEventListener("click", function(){ setDirCount(8); });
+
+function updateModeTag(){
+  var who = creatorActive()
+    ? creatorBaseDef().label.toUpperCase() + " · " +
+      (creatorIsFull()
+        ? creatorColor("texVariants", creatorState.texVariant).label.toUpperCase()
+        : creatorOptionLabel("body", creatorState.body).toUpperCase())
+    : BODIES[state3d.body].label.toUpperCase() + " · " +
+      currentSkeleton().label.toUpperCase();
+  document.getElementById("modeTag").innerHTML = mode === "sprite"
+    ? "<b>SPRITE</b> · " + who + " · " + currentDir().id +
+      " · " + dirCount + "-DIR"
+    : "<b>CREATE</b> · " + who;
+}
+/* Character memory across character kinds: the last Robot
+   body/clip and (in creatorState) the Creator character/clip,
+   so hopping between kinds in the Character tab restores each
+   one's animation. Views never swap the character: Create and
+   Sprite show the exact same character, and each view remembers
+   its filter (Create Clean by default, Sprite Pixel Toon;
+   pixel filters never leave the Sprite view). */
+var savedBody = 0, savedAnim = null; /* null = never visited the Robot */
+var modeFilter = { creator:0, sprite:3 };
+function ensureCreatorCharacter(){
+  if (creatorActive()) return;
+  savedBody = state3d.body;
+  if (!creatorClipDef(anim)) savedAnim = anim;
+  state3d.body = creatorBodyIdx();
+  anim = creatorState.anim || "Idle_Loop";
+}
+/* Closest Robot equivalent of a Creator clip, used only to seed
+   the first Creator -> Robot switch (Idle stays Idle instead of
+   jumping to a Walk default). After that each kind remembers its
+   own clip and switching body never rewrites the other side. */
+var CREATOR_TO_ROBOT_ANIM = { Idle_Loop:"idle", Walk_Loop:"walk",
+  Jog_Fwd_Loop:"run", Sprint_Loop:"run", Pistol_Shoot:"shoot",
+  Pistol_Reload:"reload", Sword_Attack:"attack" };
+function ensureRobotCharacter(){
+  if (!creatorActive()){
+    savedBody = state3d.body;
+    if (!creatorClipDef(anim)) savedAnim = anim;
+    return;
+  }
+  if (creatorClipDef(anim)) creatorState.anim = anim;
+  state3d.body = savedBody;
+  if (!savedAnim)
+    savedAnim = CREATOR_TO_ROBOT_ANIM[creatorState.anim] || "idle";
+  anim = savedAnim;
+}
+function setMode(m){
+  var prev = mode;
+  modeFilter[prev] = sanitizeFilterForMode(prev, state3d.filter);
+  mode = m;
+  /* The character, tab and animation carry across views. */
+  state3d.filter = sanitizeFilterForMode(m, modeFilter[m]);
+  modeFilter[m] = state3d.filter;
+  document.getElementById("modeCreator").classList.toggle("on", m==="creator");
+  document.getElementById("modeSprite").classList.toggle("on", m==="sprite");
+  var stage = document.getElementById("stage");
+  stage.classList.toggle("three", m!=="sprite");
+  stage.classList.toggle("sprite", m==="sprite");
+  document.getElementById("dirBar").hidden = m !== "sprite";
+  document.getElementById("layout").setAttribute("data-mode", m);
+  updateModeTag();
+  document.getElementById("caption").innerHTML = CAPTIONS[m];
+  buildAnimRow();
+  buildSlots();
+  if (gl) loadBody(state3d.body);
+  buildCompass();
+  if (!gl && !init3D()){
+    document.getElementById("glFail").style.display = "grid";
+  } else {
+    resize3D();
+    forceRender3D();
+  }
+}
+document.getElementById("modeCreator").addEventListener("click", function(){ setMode("creator"); });
+document.getElementById("modeSprite").addEventListener("click", function(){ setMode("sprite"); });
+document.getElementById("resetViewBtn").addEventListener("click", function(){
+  orbit.yaw = 0.55; orbit.pitch = 0.20; orbit.dist = 3.7;
+  forceRender3D();
+});
+
+var playBtn = document.getElementById("playBtn");
+playBtn.addEventListener("click", function(){
+  playing = !playing;
+  playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
+  document.getElementById("playIcon").innerHTML = playing
+    ? '<rect x="5.5" y="4.5" width="4.6" height="15" rx="1.4"/><rect x="13.9" y="4.5" width="4.6" height="15" rx="1.4"/>'
+    : '<path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.15 1.15 0 0 0 0-2L8.8 3.8C8 3.3 7 3.9 7 4.8Z"/>';
+});
+var speedInput = document.getElementById("speed");
+speedInput.addEventListener("input", function(){
+  speed = parseFloat(speedInput.value);
+  document.getElementById("speedVal").textContent = speed.toFixed(2) + "×";
+});
+
+document.getElementById("randomBtn").addEventListener("click", function(){
+  if (creatorActive()){
+    creatorState.presetId = null;
+    function pick(list){ return list[Math.floor(Math.random()*list.length)].id; }
+    if (creatorIsFull()){
+      var def = creatorBaseDef();
+      creatorState.texVariant = pick(CREATOR_CATALOG.texVariants);
+      creatorState.variant = pick(CREATOR_CATALOG.variants);
+      creatorState.hairColor = pick(CREATOR_CATALOG.hairColors);
+      if (def.morph){
+        var rv = Math.random();
+        creatorState.size = { torso:rv, arms:rv, legs:rv };
+      }
+      (def.extras || []).forEach(function(extra){
+        creatorState.extras[def.id + ":" + extra.id] =
+          extra.weapon ? true : Math.random() < 0.8;
+      });
+      creatorState.handR = pick([{id:"none"},{id:"sword"},{id:"axe"},
+        {id:"pistol"},{id:"shotgun"},{id:"assault"},{id:"sniper"}]);
+      if (creatorHasWeapon(def) && Math.random() < 0.4)
+        creatorState.handR = "none"; /* show its own weapon */
+      creatorState.handL = Math.random() < 0.35 ? "shield" : "none";
+      creatorState.back = pick([{id:"none"},{id:"bag"},{id:"backpack"},
+        {id:"radio"},{id:"shield"},{id:"pouch"}]);
+      creatorState.headGear = pick([{id:"none"},{id:"none"},{id:"helmet"},
+        {id:"cap"},{id:"beret"}]);
+      applyCreatorParts(); buildSlots(); updateModeTag(); forceRender3D();
+      return;
+    }
+    CREATOR_CATALOG.slots.forEach(function(slot){
+      creatorState[slot.id] = pick(slot.options);
+    });
+    if (Math.random() < 0.7) creatorState.head = "none";
+    if (Math.random() < 0.6) creatorState.acc = "none";
+    if (creatorState.base === "female" || Math.random() < 0.65)
+      creatorState.beard = "none";
+    /* props: mostly a weapon or empty hands, sometimes a back item */
+    creatorState.handR = pick([{id:"none"},{id:"sword"},{id:"sword"},
+      {id:"axe"},{id:"torch"},{id:"pistol"},{id:"shotgun"},
+      {id:"assault"},{id:"sniper"}]);
+    creatorState.handL = Math.random() < 0.35 ? "shield" : "none";
+    creatorState.back = pick([{id:"none"},{id:"none"},{id:"bag"},
+      {id:"backpack"},{id:"radio"},{id:"shield"},{id:"pouch"}]);
+    if (creatorState.head === "hood") creatorState.headGear = "none";
+    creatorState.size = { torso:Math.random(), arms:Math.random(),
+                          legs:Math.random() };
+    creatorState.skin = pick(CREATOR_CATALOG.skins);
+    creatorState.hairColor = pick(CREATOR_CATALOG.hairColors);
+    creatorState.variant = pick(CREATOR_CATALOG.variants);
+    creatorState.texVariant = pick(CREATOR_CATALOG.texVariants);
+    applyCreatorParts(); buildSlots(); updateModeTag(); forceRender3D();
+    return;
+  }
+  captureBlend();
+  state3d.skel = Math.floor(Math.random()*SKELETONS.length);
+  state3d.body = Math.floor(Math.random()*CREATOR_IDX);
+  savedBody = state3d.body;
+  state3d.scheme = Math.floor(Math.random()*SCHEMES.length);
+  if (gl){
+    loadBody(state3d.body);
+    applySkeletonAll();
+  }
+  buildSlots();
+  applySchemeAndFilter();
+});
+
+/* ---------------- export ---------------- */
+function download(canvas, name){
+  var a = document.createElement("a");
+  a.href = canvas.toDataURL("image/png");
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+/* 8 frames of the current animation at one exact direction yaw */
+function directionFrames(yaw, useDir){
+  var period = animPeriod();
+  var base = (gl.current.action && !CYCLES[anim]) ? gl.current.action.time : time;
+  var frames = [];
+  exportUseDir = !!useDir;
+  for (var i=0;i<8;i++) frames.push(frame3D(base + period*i/8, yaw));
+  exportUseDir = false;
+  return frames;
+}
+function sheetFromRows(rows){
+  var fw = rows[0][0].width, fh = rows[0][0].height;
+  /* Clean/Toon frames render at stage resolution; cap sheet
+     frames at 384px tall so an 8-direction sheet stays a sane
+     file (Pixel frames are already below the cap). Single PNG
+     export keeps full resolution. */
+  var scale = Math.min(1, 384/fh);
+  var cw = Math.round(fw*scale), ch = Math.round(fh*scale);
+  var sheet = document.createElement("canvas");
+  sheet.width = cw*rows[0].length; sheet.height = ch*rows.length;
+  var ctx = sheet.getContext("2d");
+  rows.forEach(function(frames, r){
+    frames.forEach(function(f, i){ ctx.drawImage(f, i*cw, r*ch, cw, ch); });
+  });
+  return sheet;
+}
+function exportWho(){
+  return creatorActive() ? creatorExportName()
+    : BODIES[state3d.body].id + "-" + currentSkeleton().id;
+}
+function exportPNG(){
+  if (!gl || !gl.current) return;
+  var who = exportWho();
+  var name = mode==="sprite"
+    ? "sprite-" + who + "-" + animSlug() + "-" + currentDir().id + ".png"
+    : "sprite-3d-" + who + "-" + animSlug() + ".png";
+  download(frame3D(time), name);
+}
+document.getElementById("exportBtn").addEventListener("click", exportPNG);
+/* Sheet = current direction only (Sprite) / current view (Create) */
+function exportSheet(){
+  if (!gl || !gl.current) return;
+  var sheet = sheetFromRows([directionFrames(currentDir().yaw)]);
+  var who = exportWho();
+  var name = mode==="sprite"
+    ? "sprite-sheet-" + who + "-" + animSlug() + "-" + currentDir().id + ".png"
+    : "sprite-sheet-3d-" + who + "-" + animSlug() + ".png";
+  download(sheet, name);
+  forceRender3D();
+}
+/* All directions: one row per facing, clockwise from east
+   (Sprite honors the 4/8-dir choice; Create exports all 8) */
+function exportAllDirections(){
+  if (!gl || !gl.current) return;
+  var dirs = mode === "sprite" ? activeDirs() : DIRS;
+  var rows = dirs.map(function(d){ return directionFrames(d.yaw, true); });
+  download(sheetFromRows(rows),
+    "sprite-sheet-" + exportWho() + "-" + animSlug() +
+    "-all-" + dirs.length + "-directions.png");
+  forceRender3D();
+}
+
+/* ---------------- main loop ---------------- */
+function fitCanvas(){ if (gl) resize3D(); }
+window.addEventListener("resize", fitCanvas);
+
+var last = performance.now();
+function loop(now){
+  var dt = Math.min((now-last)/1000, 0.05); last = now;
+  if (playing) time += dt*speed;
+  if (gl) update3D(dt);
+  requestAnimationFrame(loop);
+}
+
+buildAnimLib();
+buildPartTabs();
+initTabSwipe();
+buildAnimRow();
+setMode("creator");
+fitCanvas();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
