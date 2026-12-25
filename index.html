@@ -3549,7 +3549,7 @@ function exportWho(){
   return creatorActive() ? creatorExportName()
     : BODIES[state3d.body].id + "-" + currentSkeleton().id;
 }
-function exportPNG(){
+function exportPNG(){window.trackApp&&trackApp("export",{kind:'png'});
   if (!gl || !gl.current) return;
   var who = exportWho();
   var name = mode==="sprite"
@@ -3559,7 +3559,7 @@ function exportPNG(){
 }
 document.getElementById("exportBtn").addEventListener("click", exportPNG);
 /* Sheet = current direction only (Sprite) / current view (Create) */
-function exportSheet(){
+function exportSheet(){window.trackApp&&trackApp("export",{kind:'sheet'});
   if (!gl || !gl.current) return;
   var sheet = sheetFromRows([directionFrames(currentDir().yaw)]);
   var who = exportWho();
@@ -3571,7 +3571,7 @@ function exportSheet(){
 }
 /* All directions: one row per facing, clockwise from east
    (Sprite honors the 4/8-dir choice; Create exports all 8) */
-function exportAllDirections(){
+function exportAllDirections(){window.trackApp&&trackApp("export",{kind:'all_directions'});
   if (!gl || !gl.current) return;
   var dirs = mode === "sprite" ? activeDirs() : DIRS;
   var rows = dirs.map(function(d){ return directionFrames(d.yaw, true); });
@@ -3601,5 +3601,5 @@ setMode("creator");
 fitCanvas();
 requestAnimationFrame(loop);
 </script>
-<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))}</script></body>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))}</script><script src="/analytics.js" data-app="character-creator" defer></script></body>
 </html>
